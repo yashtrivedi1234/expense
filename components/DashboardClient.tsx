@@ -256,7 +256,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
               <div className="flex items-center gap-1 text-[10px] text-slate-500 uppercase tracking-widest font-semibold">
                 <ArrowUpRight size={11} className="text-blue-500" /> They Owe Me
               </div>
-              <div className="text-base font-bold text-blue-600 mt-0.5">{fmt(totalOwedToMe, true)}</div>
+              <div className="text-base font-bold text-blue-600 mt-0.5">{fmt(totalOwedToMe)}</div>
               <div className="text-xs text-slate-400">{pendingGave.length} pending</div>
             </div>
           )}
@@ -265,19 +265,19 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
               <div className="flex items-center gap-1 text-[10px] text-slate-500 uppercase tracking-widest font-semibold">
                 <ArrowDownLeft size={11} className="text-red-500" /> I Owe
               </div>
-              <div className="text-base font-bold text-red-600 mt-0.5">{fmt(totalIOwe, true)}</div>
+              <div className="text-base font-bold text-red-600 mt-0.5">{fmt(totalIOwe)}</div>
               <div className="text-xs text-slate-400">{pendingOwe.length} pending</div>
             </div>
           )}
         </div>
       )}
 
-      {/* Friend transaction log */}
-      {friends.length > 0 && (
+      {/* Friend transaction log — only show unsettled entries */}
+      {friends.filter(f => f.amount - f.amount_returned > 0).length > 0 && (
         <div className="glass rounded-2xl p-4">
           <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-3">Money Log</h3>
           <div className="space-y-3">
-            {friends.map(f => {
+            {friends.filter(f => f.amount - f.amount_returned > 0).map(f => {
               const pending = f.amount - f.amount_returned;
               const isGave = f.type === 'gave';
               return (
@@ -289,7 +289,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-bold text-slate-900 truncate">{f.name}</span>
                       <span className={`text-sm font-bold shrink-0 ${isGave ? 'text-blue-600' : 'text-red-600'}`}>
-                        {isGave ? '+' : '-'}{fmt(f.amount, true)}
+                        {isGave ? '+' : '-'}{fmt(f.amount)}
                       </span>
                     </div>
                     {f.reason && <div className="text-xs text-slate-600 mt-0.5 truncate">{f.reason}</div>}
@@ -297,7 +297,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
                       <span className="text-[10px] text-slate-400">{fmtDate(f.transaction_date)}</span>
                       {pending > 0 ? (
                         <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isGave ? 'bg-blue-50 text-blue-600' : 'bg-red-50 text-red-600'}`}>
-                          {fmt(pending, true)} pending
+                          {fmt(pending)} pending
                         </span>
                       ) : (
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">Settled</span>
