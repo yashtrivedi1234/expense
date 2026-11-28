@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import type { ComputedMonth } from '@/lib/calc';
-import { fmt, EST_RENT, EST_FOOD } from '@/lib/calc';
+import { fmt, EST_RENT, EST_FOOD, MIN_BUFFER } from '@/lib/calc';
 
 interface Props {
   month: ComputedMonth;
@@ -54,10 +54,14 @@ export default function MonthModal({ month, onClose }: Props) {
   const totalExpenses = form.rent + form.food + form.electricity + form.mobile + form.other_expense;
   const net = month.plannedSalary + form.other_income - form.actual_debt_paid - month.totalEMIs - totalExpenses;
 
-  // Financial advisor: after debt + basics, how to split the rest
+  // Financial advisor: use sustainable debt (capped to leave MIN_BUFFER)
   const rentEst  = form.rent  || EST_RENT;
   const foodEst  = form.food  || EST_FOOD;
-  const afterBasics = month.plannedSalary - form.actual_debt_paid - rentEst - foodEst - month.totalEMIs;
+  const sustainableDebt = Math.min(
+    form.actual_debt_paid,
+    Math.max(0, month.plannedSalary - rentEst - foodEst - month.totalEMIs - MIN_BUFFER)
+  );
+  const afterBasics = month.plannedSalary - sustainableDebt - rentEst - foodEst - month.totalEMIs;
   const afterAll    = Math.max(0, afterBasics - form.electricity - form.mobile);
   const hintMisc    = afterAll > 0 ? Math.floor(afterAll * 0.40) : 0;
   const hintEF      = afterAll > 0 ? Math.floor(afterAll * 0.30) : 0;

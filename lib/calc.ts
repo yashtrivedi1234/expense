@@ -6,6 +6,8 @@ export const DEBT_RATIO = 0.75;
 // Typical fixed monthly expenses used for future-month projections
 export const EST_RENT = 1950;
 export const EST_FOOD = 3000;
+// Minimum we always keep after debt+basics for misc/EF/savings
+export const MIN_BUFFER = 2000;
 
 export const MONTH_NAMES = [
   'Nov-26','Dec-26','Jan-27','Feb-27','Mar-27','Apr-27',
@@ -85,6 +87,7 @@ export interface ComputedMonth {
   totalEMIs: number;
   totalExpenses: number;
   netAvailable: number;
+  suggestedDebt: number;
   suggestedMisc: number;
   suggestedEF: number;
   suggestedSavings: number;
@@ -214,12 +217,19 @@ export function computeAllMonths(
     // For future months (no entry): uses plannedDebt and 0 expenses (planning figure)
     const debtForNet     = hasEntry ? actualDebtPaid : plannedDebt;
     const netAvailable   = totalIncome - debtForNet - totalEMIs - totalExpenses;
-    // After debt + EMIs + typical fixed expenses — what's left to allocate
-    // For future months subtract EST_RENT/EST_FOOD (not in totalExpenses yet)
+    // Sustainable debt = at most what leaves MIN_BUFFER after basics
+    // For entered months: use what was actually paid
+    const sustainableDebt = hasEntry
+      ? actualDebtPaid
+      : Math.min(plannedDebt, Math.max(0, plannedSalary - EST_RENT - EST_FOOD - totalEMIs - MIN_BUFFER));
+
+    // After sustainable debt + basics (for future months); for entered: use actual net
     const afterFixed = hasEntry
       ? netAvailable
-      : Math.max(0, netAvailable - EST_RENT - EST_FOOD);
+      : Math.max(0, plannedSalary - sustainableDebt - EST_RENT - EST_FOOD - totalEMIs);
+
     // Split: 40% misc buffer, 30% EF, 30% savings
+    const suggestedDebt    = sustainableDebt;
     const suggestedMisc    = afterFixed > 0 ? Math.floor(afterFixed * 0.40) : 0;
     const suggestedEF      = afterFixed > 0 ? Math.floor(afterFixed * 0.30) : 0;
     const suggestedSavings = afterFixed > 0 ? afterFixed - suggestedMisc - suggestedEF : 0;
@@ -233,7 +243,7 @@ export function computeAllMonths(
       toDad, toDi, dadBalance, diBalance,
       totalDebtBalance: dadBalance + diBalance,
       loanEMIs, totalEMIs, totalExpenses,
-      netAvailable, suggestedMisc, suggestedEF, suggestedSavings, unallocated, hasEntry,
+      netAvailable, suggestedDebt, suggestedMisc, suggestedEF, suggestedSavings, unallocated, hasEntry,
     });
   }
   return result;
