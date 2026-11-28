@@ -31,9 +31,9 @@ export default function MonthModal({ month, onClose }: Props) {
     food:            month.hasEntry ? month.food        : 3000,
     electricity:     month.electricity,
     mobile:          month.mobile,
-    other_expense:   month.otherExpense,
-    actual_ef:       month.actualEF,
-    actual_savings:  month.actualSavings,
+    other_expense:   month.hasEntry ? month.otherExpense  : month.suggestedMisc,
+    actual_ef:       month.hasEntry ? month.actualEF      : month.suggestedEF,
+    actual_savings:  month.hasEntry ? month.actualSavings : month.suggestedSavings,
   });
   const [saving, setSaving] = useState(false);
 
