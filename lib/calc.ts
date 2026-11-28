@@ -213,8 +213,12 @@ export function computeAllMonths(
       projDiPaid  += projToDi;
     }
 
-    const dadBalance = Math.max(0, DAD_TOTAL - (hasEntry ? actualDadPaid : projDadPaid));
-    const diBalance  = Math.max(0, DI_TOTAL  - (hasEntry ? actualDiPaid  : projDiPaid));
+    // Entered months: show balance after actual payment (what remains now)
+    // Projected months: show balance at START of month (before projected payment) so month 1 shows full debt
+    const dadBase    = hasEntry ? actualDadPaid : projDadPaid - projToDad;
+    const diBase     = hasEntry ? actualDiPaid  : projDiPaid  - projToDi;
+    const dadBalance = Math.max(0, DAD_TOTAL - dadBase);
+    const diBalance  = Math.max(0, DI_TOTAL  - diBase);
 
     const totalIncome    = plannedSalary + otherIncome;
     const totalExpenses  = rent + food + electricity + mobile + otherExpense;
