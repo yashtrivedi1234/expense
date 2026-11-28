@@ -1,0 +1,57 @@
+import { neon } from '@neondatabase/serverless';
+
+export const sql = neon(process.env.DATABASE_URL!);
+
+export async function initDB() {
+  await sql`
+    CREATE TABLE IF NOT EXISTS salary_tiers (
+      id SERIAL PRIMARY KEY,
+      from_month_index INT NOT NULL CHECK (from_month_index BETWEEN 1 AND 18),
+      monthly_salary INT NOT NULL,
+      notes TEXT DEFAULT ''
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS monthly_entries (
+      id SERIAL PRIMARY KEY,
+      month_index INT UNIQUE NOT NULL CHECK (month_index BETWEEN 1 AND 18),
+      other_income INT DEFAULT 0,
+      actual_debt_paid INT DEFAULT 0,
+      rent INT DEFAULT 0,
+      food INT DEFAULT 0,
+      electricity INT DEFAULT 0,
+      mobile INT DEFAULT 0,
+      other_expense INT DEFAULT 0,
+      actual_ef INT DEFAULT 0,
+      actual_savings INT DEFAULT 0,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS loans (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      lender TEXT DEFAULT '',
+      principal INT NOT NULL,
+      annual_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
+      tenure_months INT NOT NULL,
+      start_month_index INT NOT NULL CHECK (start_month_index BETWEEN 1 AND 18)
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS friends_dues (
+      id SERIAL PRIMARY KEY,
+      type TEXT NOT NULL CHECK (type IN ('gave','owe')),
+      name TEXT NOT NULL,
+      amount INT NOT NULL DEFAULT 0,
+      amount_returned INT DEFAULT 0,
+      notes TEXT DEFAULT '',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `;
+
+  const existing = await sql`SELECT COUNT(*)::int AS count FROM salary_tiers`;
+  if (existing[0].count === 0) {
+    await sql`INSERT INTO salary_tiers (from_month_index, monthly_salary, notes) VALUES (1, 55000, 'Starting salary')`;
+  }
+}
