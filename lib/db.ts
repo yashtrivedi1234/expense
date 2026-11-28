@@ -73,22 +73,20 @@ export async function initDB() {
     await sql`UPDATE salary_tiers SET monthly_salary = 16000, notes = 'Current salary' WHERE monthly_salary = 55000 AND from_month_index = 1`;
   }
 
-  // migrate: fix mPocket typo → mPokket
-  await sql`UPDATE loans SET name = 'mPokket (Dec)', lender = 'mPokket App' WHERE name = 'mPocket (Dec)'`;
-  await sql`UPDATE loans SET name = 'mPokket',       lender = 'mPokket App' WHERE name = 'mPocket'`;
+  // Clean up any duplicate/renamed seeded loans first, then add unique constraint
+  await sql`DELETE FROM loans WHERE name IN (
+    'True Balance','True Balance (last)','Branch',
+    'mPokket (Dec)','mPokket','mPocket (Dec)','mPocket'
+  )`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS loans_name_start_idx ON loans (name, start_month_index)`;
 
-  // Seed app loans by name — INSERT each one only if not already present
+  // Seed the 5 app loans (unique constraint prevents duplicates on concurrent cold starts)
   // Month 2=Dec-26, 3=Jan-27, 4=Feb-27, 5=Mar-27, 6=Apr-27, 7=May-27
-  const loanSeeds = [
-    { name: 'True Balance',        lender: 'True Balance App', principal: 2165, annual_rate: 0, tenure_months: 5, start_month_index: 2, fixed_emi: 433  },
-    { name: 'True Balance (last)', lender: 'True Balance App', principal: 427,  annual_rate: 0, tenure_months: 1, start_month_index: 7, fixed_emi: 427  },
-    { name: 'Branch',              lender: 'Branch App',       principal: 1680, annual_rate: 0, tenure_months: 6, start_month_index: 2, fixed_emi: 280  },
-    { name: 'mPokket (Dec)',        lender: 'mPokket App',      principal: 1718, annual_rate: 0, tenure_months: 1, start_month_index: 2, fixed_emi: 1718 },
-    { name: 'mPokket',             lender: 'mPokket App',      principal: 2400, annual_rate: 0, tenure_months: 5, start_month_index: 3, fixed_emi: 480  },
-  ];
-  for (const l of loanSeeds) {
-    await sql`INSERT INTO loans (name, lender, principal, annual_rate, tenure_months, start_month_index, fixed_emi)
-              SELECT ${l.name}, ${l.lender}, ${l.principal}, ${l.annual_rate}, ${l.tenure_months}, ${l.start_month_index}, ${l.fixed_emi}
-              WHERE NOT EXISTS (SELECT 1 FROM loans WHERE name = ${l.name} AND start_month_index = ${l.start_month_index})`;
-  }
+  await sql`INSERT INTO loans (name, lender, principal, annual_rate, tenure_months, start_month_index, fixed_emi) VALUES
+    ('True Balance',        'True Balance App', 2165, 0, 5, 2, 433),
+    ('True Balance (last)', 'True Balance App',  427, 0, 1, 7, 427),
+    ('Branch',              'Branch App',       1680, 0, 6, 2, 280),
+    ('mPokket (Dec)',        'mPokket App',      1718, 0, 1, 2, 1718),
+    ('mPokket',              'mPokket App',      2400, 0, 5, 3, 480)
+  ON CONFLICT (name, start_month_index) DO NOTHING`;
 }
