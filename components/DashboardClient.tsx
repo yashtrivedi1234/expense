@@ -207,7 +207,11 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
 
       {/* Financial Plan — where every rupee goes */}
       {(() => {
-        const afterRec  = salary - debtAmount - rentAmt - foodAmt - emiAmt;
+        // For entered months use netAvailable (includes all actual expenses + other income)
+        // For projected months estimate from salary − planned deductions
+        const afterRec  = m.hasEntry
+          ? m.netAvailable
+          : salary - debtAmount - rentAmt - foodAmt - emiAmt;
         const hasBuffer = m.suggestedMisc > 0 || m.suggestedEF > 0 || m.suggestedSavings > 0;
         return (
           <div className="glass rounded-2xl p-4">
@@ -216,13 +220,20 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
             </h3>
             <div className="space-y-1.5">
               <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-                <span className="text-sm font-semibold text-slate-700">Salary</span>
-                <span className="text-sm font-bold text-slate-900">{fmt(salary)}</span>
+                <span className="text-sm font-semibold text-slate-700">
+                  Salary{m.hasEntry && m.otherIncome > 0 ? ' + Other' : ''}
+                </span>
+                <span className="text-sm font-bold text-slate-900">
+                  {fmt(m.hasEntry ? m.plannedSalary + m.otherIncome : salary)}
+                </span>
               </div>
               <PlanRow label="Debt → Dad + Di" amount={debtAmount} color="text-orange-600" />
               <PlanRow label={isEstimate ? 'Rent (est.)' : 'Rent'} amount={rentAmt} color="text-blue-600" />
               <PlanRow label={isEstimate ? 'Food (est.)' : 'Food'} amount={foodAmt} color="text-blue-600" />
               {emiAmt > 0 && <PlanRow label="Loan EMIs" amount={emiAmt} color="text-purple-600" />}
+              {m.hasEntry && elecAmt > 0 && <PlanRow label="Electricity" amount={elecAmt} color="text-yellow-600" />}
+              {m.hasEntry && mobAmt  > 0 && <PlanRow label="Mobile"      amount={mobAmt}  color="text-pink-600" />}
+              {m.hasEntry && otherAmt > 0 && <PlanRow label="Miscellaneous" amount={otherAmt} color="text-slate-500" />}
               <div className="flex justify-between items-center pt-2 border-t border-slate-100">
                 <span className="text-sm font-semibold text-slate-700">Remaining</span>
                 <span className={`text-sm font-bold ${afterRec >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
