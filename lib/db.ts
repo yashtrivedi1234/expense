@@ -6,7 +6,7 @@ export async function initDB() {
   await sql`
     CREATE TABLE IF NOT EXISTS salary_tiers (
       id SERIAL PRIMARY KEY,
-      from_month_index INT NOT NULL CHECK (from_month_index BETWEEN 1 AND 18),
+      from_month_index INT NOT NULL CHECK (from_month_index BETWEEN 1 AND 30),
       monthly_salary INT NOT NULL,
       notes TEXT DEFAULT ''
     )
@@ -14,7 +14,7 @@ export async function initDB() {
   await sql`
     CREATE TABLE IF NOT EXISTS monthly_entries (
       id SERIAL PRIMARY KEY,
-      month_index INT UNIQUE NOT NULL CHECK (month_index BETWEEN 1 AND 18),
+      month_index INT UNIQUE NOT NULL CHECK (month_index BETWEEN 1 AND 30),
       other_income INT DEFAULT 0,
       actual_debt_paid INT DEFAULT 0,
       rent INT DEFAULT 0,
@@ -35,7 +35,7 @@ export async function initDB() {
       principal INT NOT NULL,
       annual_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
       tenure_months INT NOT NULL,
-      start_month_index INT NOT NULL CHECK (start_month_index BETWEEN 1 AND 18)
+      start_month_index INT NOT NULL CHECK (start_month_index BETWEEN 1 AND 30)
     )
   `;
   await sql`
@@ -56,6 +56,14 @@ export async function initDB() {
   await sql`ALTER TABLE friends_dues ADD COLUMN IF NOT EXISTS transaction_date DATE DEFAULT CURRENT_DATE`;
   // add notes to monthly_entries for expense descriptions
   await sql`ALTER TABLE monthly_entries ADD COLUMN IF NOT EXISTS other_expense_notes TEXT DEFAULT ''`;
+
+  // migrate: extend CHECK constraints from 18 → 30 months
+  await sql`ALTER TABLE salary_tiers    DROP CONSTRAINT IF EXISTS salary_tiers_from_month_index_check`;
+  await sql`ALTER TABLE salary_tiers    ADD  CONSTRAINT salary_tiers_from_month_index_check    CHECK (from_month_index BETWEEN 1 AND 30)`;
+  await sql`ALTER TABLE monthly_entries DROP CONSTRAINT IF EXISTS monthly_entries_month_index_check`;
+  await sql`ALTER TABLE monthly_entries ADD  CONSTRAINT monthly_entries_month_index_check      CHECK (month_index BETWEEN 1 AND 30)`;
+  await sql`ALTER TABLE loans           DROP CONSTRAINT IF EXISTS loans_start_month_index_check`;
+  await sql`ALTER TABLE loans           ADD  CONSTRAINT loans_start_month_index_check           CHECK (start_month_index BETWEEN 1 AND 30)`;
 
   const existing = await sql`SELECT COUNT(*)::int AS count FROM salary_tiers`;
   if (existing[0].count === 0) {
