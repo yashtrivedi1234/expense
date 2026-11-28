@@ -207,11 +207,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
 
       {/* Financial Plan — where every rupee goes */}
       {(() => {
-        // For entered months use netAvailable (includes all actual expenses + other income)
-        // For projected months estimate from salary − planned deductions
-        const afterRec  = m.hasEntry
-          ? m.netAvailable
-          : salary - debtAmount - rentAmt - foodAmt - emiAmt;
+        const afterRec  = m.netAvailable;
         const hasBuffer = m.suggestedMisc > 0 || m.suggestedEF > 0 || m.suggestedSavings > 0;
         return (
           <div className="glass rounded-2xl p-4">

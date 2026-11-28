@@ -223,17 +223,15 @@ export function computeAllMonths(
 
     const totalIncome    = plannedSalary + otherIncome;
     const totalExpenses  = rent + food + electricity + mobile + otherExpense;
-    // Net = salary − debt − EMIs − expenses
-    // For future months (no entry): uses plannedDebt and 0 expenses (planning figure)
+    // Net = salary − debt − EMIs − expenses (+ estimated rent/food for projected months)
     const debtForNet     = hasEntry ? actualDebtPaid : plannedDebt;
-    const netAvailable   = totalIncome - debtForNet - totalEMIs - totalExpenses;
+    const estBasics      = hasEntry ? 0 : EST_RENT + EST_FOOD;
+    const netAvailable   = totalIncome - debtForNet - totalEMIs - totalExpenses - estBasics;
     // plannedDebt is already sustainable — same value used for suggestions
     const suggestedDebt = plannedDebt;
 
-    // After planned/sustainable debt + basics
-    const afterFixed = hasEntry
-      ? netAvailable
-      : Math.max(0, plannedSalary - plannedDebt - EST_RENT - EST_FOOD - totalEMIs);
+    // After all deductions: suggestions split the remaining amount
+    const afterFixed = Math.max(0, netAvailable);
 
     // Split: 40% misc buffer, 30% EF, 30% savings
     const suggestedMisc    = afterFixed > 0 ? Math.floor(afterFixed * 0.40) : 0;
