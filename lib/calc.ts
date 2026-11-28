@@ -45,6 +45,7 @@ export interface Loan {
   annual_rate: number;
   tenure_months: number;
   start_month_index: number;
+  fixed_emi?: number | null;
 }
 
 export interface FriendDue {
@@ -166,7 +167,7 @@ export function computeAllMonths(
 
     const loanEMIs: LoanEMI[] = loans
       .filter(l => i >= l.start_month_index && i < l.start_month_index + l.tenure_months)
-      .map(l => ({ loanId: l.id, loanName: l.name, emi: calcEMI(l.principal, l.annual_rate, l.tenure_months) }));
+      .map(l => ({ loanId: l.id, loanName: l.name, emi: l.fixed_emi ?? calcEMI(l.principal, l.annual_rate, l.tenure_months) }));
     const totalEMIs = loanEMIs.reduce((s, l) => s + l.emi, 0);
 
     // Planned debt: 75% of salary BUT capped to always leave MIN_BUFFER after basics

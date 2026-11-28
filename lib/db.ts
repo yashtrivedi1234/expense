@@ -51,6 +51,9 @@ export async function initDB() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `;
+  // migrate: add fixed_emi override to loans (app loans with known monthly amounts)
+  await sql`ALTER TABLE loans ADD COLUMN IF NOT EXISTS fixed_emi INT DEFAULT NULL`;
+
   // migrate: add reason + transaction_date if missing
   await sql`ALTER TABLE friends_dues ADD COLUMN IF NOT EXISTS reason TEXT DEFAULT ''`;
   await sql`ALTER TABLE friends_dues ADD COLUMN IF NOT EXISTS transaction_date DATE DEFAULT CURRENT_DATE`;
