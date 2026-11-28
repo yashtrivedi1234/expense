@@ -57,13 +57,10 @@ export async function initDB() {
   // add notes to monthly_entries for expense descriptions
   await sql`ALTER TABLE monthly_entries ADD COLUMN IF NOT EXISTS other_expense_notes TEXT DEFAULT ''`;
 
-  // migrate: extend CHECK constraints from 18 → 30 months
-  await sql`ALTER TABLE salary_tiers    DROP CONSTRAINT IF EXISTS salary_tiers_from_month_index_check`;
-  await sql`ALTER TABLE salary_tiers    ADD  CONSTRAINT salary_tiers_from_month_index_check    CHECK (from_month_index BETWEEN 1 AND 30)`;
-  await sql`ALTER TABLE monthly_entries DROP CONSTRAINT IF EXISTS monthly_entries_month_index_check`;
-  await sql`ALTER TABLE monthly_entries ADD  CONSTRAINT monthly_entries_month_index_check      CHECK (month_index BETWEEN 1 AND 30)`;
-  await sql`ALTER TABLE loans           DROP CONSTRAINT IF EXISTS loans_start_month_index_check`;
-  await sql`ALTER TABLE loans           ADD  CONSTRAINT loans_start_month_index_check           CHECK (start_month_index BETWEEN 1 AND 30)`;
+  // migrate: extend CHECK constraints from 18 → 30 months (atomic DO blocks prevent race on concurrent cold starts)
+  await sql`DO $$ BEGIN ALTER TABLE salary_tiers    DROP CONSTRAINT IF EXISTS salary_tiers_from_month_index_check;    ALTER TABLE salary_tiers    ADD CONSTRAINT salary_tiers_from_month_index_check    CHECK (from_month_index BETWEEN 1 AND 30);    EXCEPTION WHEN duplicate_object THEN NULL; END $$`;
+  await sql`DO $$ BEGIN ALTER TABLE monthly_entries DROP CONSTRAINT IF EXISTS monthly_entries_month_index_check;      ALTER TABLE monthly_entries ADD CONSTRAINT monthly_entries_month_index_check      CHECK (month_index BETWEEN 1 AND 30);           EXCEPTION WHEN duplicate_object THEN NULL; END $$`;
+  await sql`DO $$ BEGIN ALTER TABLE loans           DROP CONSTRAINT IF EXISTS loans_start_month_index_check;          ALTER TABLE loans           ADD CONSTRAINT loans_start_month_index_check           CHECK (start_month_index BETWEEN 1 AND 30);    EXCEPTION WHEN duplicate_object THEN NULL; END $$`;
 
   const existing = await sql`SELECT COUNT(*)::int AS count FROM salary_tiers`;
   if (existing[0].count === 0) {
