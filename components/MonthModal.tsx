@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import type { ComputedMonth } from '@/lib/calc';
-import { fmt } from '@/lib/calc';
+import { fmt, EST_RENT, EST_FOOD } from '@/lib/calc';
 
 interface Props {
   month: ComputedMonth;
@@ -54,6 +54,15 @@ export default function MonthModal({ month, onClose }: Props) {
   const totalExpenses = form.rent + form.food + form.electricity + form.mobile + form.other_expense;
   const net = month.plannedSalary + form.other_income - form.actual_debt_paid - month.totalEMIs - totalExpenses;
 
+  // Financial advisor: after debt + basics, how to split the rest
+  const rentEst  = form.rent  || EST_RENT;
+  const foodEst  = form.food  || EST_FOOD;
+  const afterBasics = month.plannedSalary - form.actual_debt_paid - rentEst - foodEst - month.totalEMIs;
+  const afterAll    = Math.max(0, afterBasics - form.electricity - form.mobile);
+  const hintMisc    = afterAll > 0 ? Math.floor(afterAll * 0.40) : 0;
+  const hintEF      = afterAll > 0 ? Math.floor(afterAll * 0.30) : 0;
+  const hintSavings = afterAll > 0 ? afterAll - hintMisc - hintEF : 0;
+
   const fields: { key: keyof FormData; label: string }[] = [
     { key: 'other_income',    label: 'Other Income' },
     { key: 'actual_debt_paid', label: 'Debt Paid' },
@@ -61,7 +70,7 @@ export default function MonthModal({ month, onClose }: Props) {
     { key: 'food',            label: 'Food' },
     { key: 'electricity',     label: 'Electricity' },
     { key: 'mobile',          label: 'Mobile Recharge' },
-    { key: 'other_expense',   label: 'Other Expense' },
+    { key: 'other_expense',   label: 'Miscellaneous' },
     { key: 'actual_ef',       label: 'Emergency Fund' },
     { key: 'actual_savings',  label: 'Savings' },
   ];
@@ -96,9 +105,32 @@ export default function MonthModal({ month, onClose }: Props) {
           ))}
         </div>
 
-        <div className="glass rounded-xl p-3 mb-5 flex justify-between items-center">
+        <div className="glass rounded-xl p-3 mb-3 flex justify-between items-center">
           <span className="text-sm text-slate-600 font-medium">Net Available</span>
           <span className={`text-base font-bold ${net >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{fmt(net)}</span>
+        </div>
+
+        {/* Financial advisor hints */}
+        <div className="glass rounded-xl p-3 mb-5">
+          <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest mb-2">Suggested Allocation</div>
+          {afterBasics <= 0 ? (
+            <p className="text-xs text-red-500">Deficit of {fmt(Math.abs(afterBasics))} after debt + rent + food. Try reducing debt payment.</p>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div className="text-xs font-bold text-amber-600">{fmt(hintMisc, true)}</div>
+                <div className="text-[10px] text-slate-400">Misc (40%)</div>
+              </div>
+              <div>
+                <div className="text-xs font-bold text-blue-600">{fmt(hintEF, true)}</div>
+                <div className="text-[10px] text-slate-400">Emergency (30%)</div>
+              </div>
+              <div>
+                <div className="text-xs font-bold text-emerald-600">{fmt(hintSavings, true)}</div>
+                <div className="text-[10px] text-slate-400">Savings (30%)</div>
+              </div>
+            </div>
+          )}
         </div>
 
         <button

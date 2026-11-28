@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
 import MetricCard from './MetricCard';
-import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL, DEBT_RATIO } from '@/lib/calc';
+import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL, DEBT_RATIO, EST_RENT, EST_FOOD } from '@/lib/calc';
 import type { ComputedMonth, FriendDue } from '@/lib/calc';
 
 interface Props {
@@ -38,8 +38,6 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
 
   // Salary breakdown for selected month
   // For non-entered months use estimates so the bar and free amount are realistic
-  const EST_RENT = 1950;
-  const EST_FOOD = 3000;
   const isEstimate = !m.hasEntry;
 
   const salary   = m.plannedSalary;
@@ -123,7 +121,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
           <BreakRow dot="bg-sky-400"  label="Food" amount={foodAmt} salary={salary} sub={isEstimate ? 'est.' : undefined} />
           {elecAmt > 0 && <BreakRow dot="bg-yellow-400" label="Electricity" amount={elecAmt} salary={salary} />}
           {mobAmt  > 0 && <BreakRow dot="bg-pink-400"   label="Mobile"      amount={mobAmt}  salary={salary} />}
-          {otherAmt > 0 && <BreakRow dot="bg-slate-400" label="Other"       amount={otherAmt} salary={salary} />}
+          {otherAmt > 0 && <BreakRow dot="bg-slate-400" label="Misc"        amount={otherAmt} salary={salary} />}
           <div className="border-t border-slate-100 pt-1.5">
             <BreakRow dot="bg-emerald-400" label={isEstimate ? 'Free (est.)' : 'Free / Savings'} amount={freeAmt} salary={salary} bold />
           </div>
@@ -204,16 +202,51 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
         </div>
       )}
 
-      {/* Suggested allocation */}
-      <div className="glass rounded-2xl p-4">
-        <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-3">Suggested Allocation</h3>
-        <div className="space-y-2.5">
-          <Row label="Emergency Fund" value={fmt(m.suggestedEF, true)}    color="text-amber-600" />
-          <Row label="Savings"        value={fmt(m.suggestedSavings, true)} color="text-emerald-600" />
-          <Row label="To Dad"         value={fmt(m.toDad, true)} color="text-blue-600" />
-          <Row label="To Di"          value={fmt(m.toDi, true)}  color="text-blue-600" />
-        </div>
-      </div>
+      {/* Financial Plan — where every rupee goes */}
+      {(() => {
+        const afterBasics = salary - debtAmount - rentAmt - foodAmt - emiAmt;
+        const hasBuffer   = m.suggestedMisc > 0 || m.suggestedEF > 0 || m.suggestedSavings > 0;
+        return (
+          <div className="glass rounded-2xl p-4">
+            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-3">
+              Financial Plan {isEstimate && <span className="font-normal normal-case tracking-normal text-slate-400">· estimated</span>}
+            </h3>
+            <div className="space-y-1.5">
+              {/* Income row */}
+              <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                <span className="text-sm font-semibold text-slate-700">Salary</span>
+                <span className="text-sm font-bold text-slate-900">{fmt(salary)}</span>
+              </div>
+              {/* Deductions */}
+              <PlanRow label={`Debt → Dad + Di (${Math.round(DEBT_RATIO*100)}%)`} amount={debtAmount} color="text-orange-600" />
+              <PlanRow label={isEstimate ? 'Rent (est.)' : 'Rent'} amount={rentAmt} color="text-blue-600" />
+              <PlanRow label={isEstimate ? 'Food (est.)' : 'Food'} amount={foodAmt} color="text-blue-600" />
+              {emiAmt > 0 && <PlanRow label="Loan EMIs" amount={emiAmt} color="text-purple-600" />}
+              {/* After basics total */}
+              <div className={`flex justify-between items-center pt-2 border-t border-slate-100`}>
+                <span className="text-sm font-semibold text-slate-700">After Basics</span>
+                <span className={`text-sm font-bold ${afterBasics >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                  {afterBasics < 0 ? '-' : ''}{fmt(Math.abs(afterBasics))}
+                </span>
+              </div>
+              {afterBasics < 0 && (
+                <p className="text-xs text-red-400 pb-0.5">
+                  Deficit — salary increase needed to cover basics + debt
+                </p>
+              )}
+              {/* Buffer split */}
+              {hasBuffer && (
+                <>
+                  <div className="pt-1 border-t border-slate-100 text-[10px] text-slate-400 uppercase tracking-widest">Allocate remaining</div>
+                  <PlanRow label="Miscellaneous (40%)" amount={m.suggestedMisc}    color="text-amber-600" indent />
+                  <PlanRow label="Emergency Fund (30%)" amount={m.suggestedEF}     color="text-blue-600"  indent />
+                  <PlanRow label="Savings (30%)"        amount={m.suggestedSavings} color="text-emerald-600" indent />
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Friend money summary */}
       {(totalOwedToMe > 0 || totalIOwe > 0) && (
@@ -309,6 +342,15 @@ function Row({ label, value, color }: { label: string; value: string; color: str
     <div className="flex justify-between items-center">
       <span className="text-sm text-slate-600">{label}</span>
       <span className={`text-sm font-bold ${color}`}>{value}</span>
+    </div>
+  );
+}
+
+function PlanRow({ label, amount, color, indent }: { label: string; amount: number; color: string; indent?: boolean }) {
+  return (
+    <div className={`flex justify-between items-center ${indent ? 'pl-3' : ''}`}>
+      <span className={`text-sm ${indent ? 'text-slate-500' : 'text-slate-600'}`}>{label}</span>
+      <span className={`text-sm font-semibold ${color}`}>- {fmt(amount)}</span>
     </div>
   );
 }

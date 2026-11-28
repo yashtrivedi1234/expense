@@ -3,6 +3,9 @@ export const DI_TOTAL = 155026;
 export const MONTHS = 18;
 // 75% of monthly salary goes toward debt repayment
 export const DEBT_RATIO = 0.75;
+// Typical fixed monthly expenses used for future-month projections
+export const EST_RENT = 1950;
+export const EST_FOOD = 3000;
 
 export const MONTH_NAMES = [
   'Nov-26','Dec-26','Jan-27','Feb-27','Mar-27','Apr-27',
@@ -82,6 +85,7 @@ export interface ComputedMonth {
   totalEMIs: number;
   totalExpenses: number;
   netAvailable: number;
+  suggestedMisc: number;
   suggestedEF: number;
   suggestedSavings: number;
   unallocated: number;
@@ -210,9 +214,15 @@ export function computeAllMonths(
     // For future months (no entry): uses plannedDebt and 0 expenses (planning figure)
     const debtForNet     = hasEntry ? actualDebtPaid : plannedDebt;
     const netAvailable   = totalIncome - debtForNet - totalEMIs - totalExpenses;
-    // Emergency fund: floor half of free money; savings: exact remainder
-    const suggestedEF      = netAvailable > 0 ? Math.floor(netAvailable / 2) : 0;
-    const suggestedSavings = netAvailable > 0 ? netAvailable - suggestedEF    : 0;
+    // After debt + EMIs + typical fixed expenses — what's left to allocate
+    // For future months subtract EST_RENT/EST_FOOD (not in totalExpenses yet)
+    const afterFixed = hasEntry
+      ? netAvailable
+      : Math.max(0, netAvailable - EST_RENT - EST_FOOD);
+    // Split: 40% misc buffer, 30% EF, 30% savings
+    const suggestedMisc    = afterFixed > 0 ? Math.floor(afterFixed * 0.40) : 0;
+    const suggestedEF      = afterFixed > 0 ? Math.floor(afterFixed * 0.30) : 0;
+    const suggestedSavings = afterFixed > 0 ? afterFixed - suggestedMisc - suggestedEF : 0;
     const unallocated      = netAvailable - actualEF - actualSavings;
 
     result.push({
@@ -223,7 +233,7 @@ export function computeAllMonths(
       toDad, toDi, dadBalance, diBalance,
       totalDebtBalance: dadBalance + diBalance,
       loanEMIs, totalEMIs, totalExpenses,
-      netAvailable, suggestedEF, suggestedSavings, unallocated, hasEntry,
+      netAvailable, suggestedMisc, suggestedEF, suggestedSavings, unallocated, hasEntry,
     });
   }
   return result;
