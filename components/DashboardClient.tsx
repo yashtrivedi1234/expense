@@ -45,7 +45,8 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
   // For non-entered months use estimates so the bar and free amount are realistic
   const isEstimate = !m.hasEntry;
 
-  const salary   = m.plannedSalary;
+  // Use totalIncome (salary + otherIncome) so bar/free amounts match netAvailable
+  const salary   = m.totalIncome;
   const debtAmount = m.hasEntry ? m.actualDebtPaid : m.plannedDebt;
   const rentAmt  = m.hasEntry ? m.rent        : EST_RENT;
   const foodAmt  = m.hasEntry ? m.food        : EST_FOOD;
@@ -138,7 +139,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
         <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">This Month</h2>
         <div className="grid grid-cols-3 gap-2.5">
           <MetricCard label="Salary" value={fmt(m.plannedSalary)} color="blue" />
-          <MetricCard label="Debt Due" value={fmt(m.plannedDebt)} color="orange" />
+          <MetricCard label={m.hasEntry ? 'Debt Paid' : 'Debt Due'} value={fmt(m.hasEntry ? m.actualDebtPaid : m.plannedDebt)} color="orange" />
           <MetricCard label="Net Left" value={fmt(m.netAvailable)} color={m.netAvailable >= 0 ? 'green' : 'red'} />
         </div>
       </div>
@@ -222,11 +223,9 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
             <div className="space-y-1.5">
               <div className="flex justify-between items-center pb-2 border-b border-slate-100">
                 <span className="text-sm font-semibold text-slate-700">
-                  Salary{m.hasEntry && m.otherIncome > 0 ? ' + Other' : ''}
+                  Salary{m.otherIncome > 0 ? ' + Other' : ''}
                 </span>
-                <span className="text-sm font-bold text-slate-900">
-                  {fmt(m.hasEntry ? m.plannedSalary + m.otherIncome : salary)}
-                </span>
+                <span className="text-sm font-bold text-slate-900">{fmt(m.totalIncome)}</span>
               </div>
               <PlanRow label="Debt → Dad + Di" amount={debtAmount} color="text-orange-600" />
               <PlanRow label={isEstimate ? 'Rent (est.)' : 'Rent'} amount={rentAmt} color="text-blue-600" />
