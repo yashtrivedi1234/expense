@@ -236,15 +236,51 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
                   {fmt(afterRec)}
                 </span>
               </div>
-              {hasBuffer && (
+              {m.hasEntry ? (
+                /* Entered month: show actual allocation */
+                (m.actualEF > 0 || m.actualSavings > 0) && (
+                  <>
+                    <div className="pt-1 border-t border-slate-100 text-[10px] text-slate-400 uppercase tracking-widest">Actual allocation</div>
+                    {m.actualEF      > 0 && <PlanRow label="Emergency Fund" amount={m.actualEF}      color="text-blue-600"    indent />}
+                    {m.actualSavings > 0 && <PlanRow label="Savings"        amount={m.actualSavings} color="text-emerald-600" indent />}
+                  </>
+                )
+              ) : hasBuffer && (
+                /* Projected month: show suggested allocation */
                 <>
-                  <div className="pt-1 border-t border-slate-100 text-[10px] text-slate-400 uppercase tracking-widest">Allocate remaining</div>
+                  <div className="pt-1 border-t border-slate-100 text-[10px] text-slate-400 uppercase tracking-widest">Suggested allocation</div>
                   <PlanRow label="Miscellaneous (40%)" amount={m.suggestedMisc}     color="text-amber-600"   indent />
                   <PlanRow label="Emergency Fund (30%)" amount={m.suggestedEF}      color="text-blue-600"    indent />
                   <PlanRow label="Savings (30%)"        amount={m.suggestedSavings} color="text-emerald-600" indent />
                 </>
               )}
             </div>
+          </div>
+        );
+      })()}
+
+      {/* Projected wealth at debt clearance */}
+      {clearanceMonth && (() => {
+        const upTo = clearanceMonth.monthIndex;
+        const totalEF      = months.slice(0, upTo).reduce((s, mo) => s + (mo.hasEntry ? mo.actualEF      : mo.suggestedEF),      0);
+        const totalSavings = months.slice(0, upTo).reduce((s, mo) => s + (mo.hasEntry ? mo.actualSavings : mo.suggestedSavings), 0);
+        return (
+          <div className="glass rounded-2xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">By Debt Clearance</h3>
+              <span className="text-xs text-emerald-600 font-semibold">{clearanceMonth.monthName}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-blue-50 rounded-xl p-3 text-center">
+                <div className="text-[10px] text-blue-500 uppercase tracking-widest font-semibold mb-1">Emergency Fund</div>
+                <div className="text-base font-bold text-blue-700">{fmt(totalEF)}</div>
+              </div>
+              <div className="bg-emerald-50 rounded-xl p-3 text-center">
+                <div className="text-[10px] text-emerald-500 uppercase tracking-widest font-semibold mb-1">Savings</div>
+                <div className="text-base font-bold text-emerald-700">{fmt(totalSavings)}</div>
+              </div>
+            </div>
+            <p className="text-[10px] text-slate-400 mt-2 text-center">projected if plan followed · uses actual where entered</p>
           </div>
         );
       })()}
