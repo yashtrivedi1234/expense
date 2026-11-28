@@ -204,52 +204,34 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
 
       {/* Financial Plan — where every rupee goes */}
       {(() => {
-        const recDebt     = m.suggestedDebt;
-        const debtReduced = isEstimate && recDebt < debtAmount;
-        const afterRec    = salary - recDebt - rentAmt - foodAmt - emiAmt;
-        const hasBuffer   = m.suggestedMisc > 0 || m.suggestedEF > 0 || m.suggestedSavings > 0;
+        const afterRec  = salary - debtAmount - rentAmt - foodAmt - emiAmt;
+        const hasBuffer = m.suggestedMisc > 0 || m.suggestedEF > 0 || m.suggestedSavings > 0;
         return (
           <div className="glass rounded-2xl p-4">
             <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-3">
               Financial Plan {isEstimate && <span className="font-normal normal-case tracking-normal text-slate-400">· estimated</span>}
             </h3>
             <div className="space-y-1.5">
-              {/* Income row */}
               <div className="flex justify-between items-center pb-2 border-b border-slate-100">
                 <span className="text-sm font-semibold text-slate-700">Salary</span>
                 <span className="text-sm font-bold text-slate-900">{fmt(salary)}</span>
               </div>
-              {/* Debt row — show suggested (sustainable) debt */}
-              <div className="flex items-start justify-between">
-                <div className="min-w-0">
-                  <span className="text-sm text-slate-600">
-                    {debtReduced ? 'Debt (suggested)' : `Debt → Dad + Di (${Math.round(DEBT_RATIO*100)}%)`}
-                  </span>
-                  {debtReduced && (
-                    <div className="text-[10px] text-orange-400 mt-0.5">
-                      Plan is {fmt(debtAmount)} but paying {fmt(recDebt)} frees {fmt(debtAmount - recDebt)} for misc
-                    </div>
-                  )}
-                </div>
-                <span className="text-sm font-semibold text-orange-600 shrink-0 ml-2">- {fmt(recDebt)}</span>
-              </div>
+              <PlanRow label="Debt → Dad + Di" amount={debtAmount} color="text-orange-600" />
               <PlanRow label={isEstimate ? 'Rent (est.)' : 'Rent'} amount={rentAmt} color="text-blue-600" />
               <PlanRow label={isEstimate ? 'Food (est.)' : 'Food'} amount={foodAmt} color="text-blue-600" />
               {emiAmt > 0 && <PlanRow label="Loan EMIs" amount={emiAmt} color="text-purple-600" />}
-              {/* After basics total */}
               <div className="flex justify-between items-center pt-2 border-t border-slate-100">
                 <span className="text-sm font-semibold text-slate-700">Remaining</span>
                 <span className={`text-sm font-bold ${afterRec >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                   {fmt(afterRec)}
                 </span>
               </div>
-              {/* Buffer split */}
               {hasBuffer && (
                 <>
                   <div className="pt-1 border-t border-slate-100 text-[10px] text-slate-400 uppercase tracking-widest">Allocate remaining</div>
-                  <PlanRow label="Miscellaneous (40%)" amount={m.suggestedMisc}     color="text-amber-600"  indent />
-                  <PlanRow label="Emergency Fund (30%)" amount={m.suggestedEF}      color="text-blue-600"   indent />
-                  <PlanRow label="Savings (30%)"         amount={m.suggestedSavings} color="text-emerald-600" indent />
+                  <PlanRow label="Miscellaneous (40%)" amount={m.suggestedMisc}     color="text-amber-600"   indent />
+                  <PlanRow label="Emergency Fund (30%)" amount={m.suggestedEF}      color="text-blue-600"    indent />
+                  <PlanRow label="Savings (30%)"        amount={m.suggestedSavings} color="text-emerald-600" indent />
                 </>
               )}
             </div>

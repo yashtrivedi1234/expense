@@ -1,7 +1,7 @@
 export const DAD_TOTAL = 59190;
 export const DI_TOTAL = 155026;
-export const MONTHS = 18;
-// 75% of monthly salary goes toward debt repayment
+export const MONTHS = 30;
+// 75% of monthly salary goes toward debt repayment (ceiling, not floor)
 export const DEBT_RATIO = 0.75;
 // Typical fixed monthly expenses used for future-month projections
 export const EST_RENT = 1950;
@@ -13,6 +13,8 @@ export const MONTH_NAMES = [
   'Nov-26','Dec-26','Jan-27','Feb-27','Mar-27','Apr-27',
   'May-27','Jun-27','Jul-27','Aug-27','Sep-27','Oct-27',
   'Nov-27','Dec-27','Jan-28','Feb-28','Mar-28','Apr-28',
+  'May-28','Jun-28','Jul-28','Aug-28','Sep-28','Oct-28',
+  'Nov-28','Dec-28','Jan-29','Feb-29','Mar-29','Apr-29',
 ];
 
 export interface SalaryTier {
@@ -162,9 +164,12 @@ export function computeAllMonths(
     const hasEntry = !!entry;
     const plannedSalary = salaryForMonth(i, tiers);
 
-    // Planned debt this month: 75% of salary, capped at projected remaining debt
-    const projRemaining = Math.max(0, totalDebt - projDadPaid - projDiPaid);
-    const plannedDebt   = Math.min(projRemaining, Math.floor(plannedSalary * DEBT_RATIO));
+    // Planned debt: 75% of salary BUT capped to always leave MIN_BUFFER after basics
+    // This ensures misc/EF/savings are always possible even at low salary
+    const projRemaining  = Math.max(0, totalDebt - projDadPaid - projDiPaid);
+    const debtCeiling    = Math.floor(plannedSalary * DEBT_RATIO);
+    const affordableDebt = Math.max(0, plannedSalary - EST_RENT - EST_FOOD - totalEMIs - MIN_BUFFER);
+    const plannedDebt    = Math.min(projRemaining, Math.min(debtCeiling, affordableDebt));
 
     // Pre-compute projected split (used for future months and suggested allocation)
     const pDadRem = Math.max(0, DAD_TOTAL - projDadPaid);
@@ -217,19 +222,15 @@ export function computeAllMonths(
     // For future months (no entry): uses plannedDebt and 0 expenses (planning figure)
     const debtForNet     = hasEntry ? actualDebtPaid : plannedDebt;
     const netAvailable   = totalIncome - debtForNet - totalEMIs - totalExpenses;
-    // Sustainable debt = at most what leaves MIN_BUFFER after basics
-    // For entered months: use what was actually paid
-    const sustainableDebt = hasEntry
-      ? actualDebtPaid
-      : Math.min(plannedDebt, Math.max(0, plannedSalary - EST_RENT - EST_FOOD - totalEMIs - MIN_BUFFER));
+    // plannedDebt is already sustainable — same value used for suggestions
+    const suggestedDebt = plannedDebt;
 
-    // After sustainable debt + basics (for future months); for entered: use actual net
+    // After planned/sustainable debt + basics
     const afterFixed = hasEntry
       ? netAvailable
-      : Math.max(0, plannedSalary - sustainableDebt - EST_RENT - EST_FOOD - totalEMIs);
+      : Math.max(0, plannedSalary - plannedDebt - EST_RENT - EST_FOOD - totalEMIs);
 
     // Split: 40% misc buffer, 30% EF, 30% savings
-    const suggestedDebt    = sustainableDebt;
     const suggestedMisc    = afterFixed > 0 ? Math.floor(afterFixed * 0.40) : 0;
     const suggestedEF      = afterFixed > 0 ? Math.floor(afterFixed * 0.30) : 0;
     const suggestedSavings = afterFixed > 0 ? afterFixed - suggestedMisc - suggestedEF : 0;
