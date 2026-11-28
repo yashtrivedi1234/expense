@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
 import MetricCard from './MetricCard';
-import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL, PLANNED_DEBT } from '@/lib/calc';
+import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL, DEBT_RATIO } from '@/lib/calc';
 import type { ComputedMonth, FriendDue } from '@/lib/calc';
 
 interface Props {
@@ -13,30 +13,45 @@ interface Props {
   friends: FriendDue[];
 }
 
-function monthsRemainingFor(balance: number, monthlyPayment: number): number {
-  if (balance <= 0 || monthlyPayment <= 0) return 0;
-  return Math.ceil(balance / monthlyPayment);
-}
-
 function fmtDate(d: string) {
   if (!d) return '';
-  const dt = new Date(d);
-  return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' });
+  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' });
 }
 
-export default function DashboardClient({ months, initialMonth, totalPaid, pct, friends }: Props) {
+function pct(part: number, total: number) {
+  if (!total) return 0;
+  return Math.round((part / total) * 100);
+}
+
+export default function DashboardClient({ months, initialMonth, totalPaid, pct: pctProp, friends }: Props) {
   const [current, setCurrent] = useState(initialMonth);
   const m = months[current - 1];
   const totalDebt = DAD_TOTAL + DI_TOTAL;
 
-  const avgMonthly = PLANNED_DEBT.reduce((a, b) => a + b, 0) / PLANNED_DEBT.length;
-  const dadMonthsLeft = monthsRemainingFor(m.dadBalance, avgMonthly / 2);
-  const diMonthsLeft  = monthsRemainingFor(m.diBalance,  avgMonthly / 2);
+  // Find projected clearance month (first month where both balances hit 0)
+  const clearanceMonth = months.find(mo => mo.totalDebtBalance === 0);
 
   const pendingGave = friends.filter(f => f.type === 'gave' && f.amount - f.amount_returned > 0);
   const pendingOwe  = friends.filter(f => f.type === 'owe'  && f.amount - f.amount_returned > 0);
   const totalOwedToMe = pendingGave.reduce((s, f) => s + f.amount - f.amount_returned, 0);
   const totalIOwe     = pendingOwe.reduce((s, f) => s + f.amount - f.amount_returned, 0);
+
+  // Salary breakdown for selected month
+  const salary = m.plannedSalary;
+  const debtAmount = m.hasEntry ? m.actualDebtPaid : m.plannedDebt;
+  const rentAmt = m.hasEntry ? m.rent : 0;
+  const foodAmt = m.hasEntry ? m.food : 0;
+  const elecAmt = m.hasEntry ? m.electricity : 0;
+  const mobAmt  = m.hasEntry ? m.mobile : 0;
+  const otherAmt = m.hasEntry ? m.otherExpense : 0;
+  const emiAmt  = m.totalEMIs;
+  const expTotal = rentAmt + foodAmt + elecAmt + mobAmt + otherAmt + emiAmt;
+  const freeAmt = Math.max(0, salary - debtAmount - expTotal);
+
+  // Bar segments (% of salary)
+  const debtPct = pct(debtAmount, salary);
+  const expPct  = pct(expTotal, salary);
+  const freePct = Math.max(0, 100 - debtPct - expPct);
 
   return (
     <div className="space-y-5">
@@ -45,7 +60,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct, 
         <div>
           <h1 className="text-xl font-bold text-slate-900">Dashboard</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            {pct}% cleared · {totalDebt - totalPaid > 0 ? fmt(totalDebt - totalPaid, true) + ' remaining' : 'All paid! 🎉'}
+            {pctProp}% cleared · {totalDebt - totalPaid > 0 ? fmt(totalDebt - totalPaid, true) + ' remaining' : 'All paid! 🎉'}
           </p>
         </div>
         <div className="flex items-center gap-2 glass rounded-2xl px-3 py-2">
@@ -66,14 +81,47 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct, 
       <div className="glass rounded-2xl p-4">
         <div className="flex justify-between text-xs text-slate-500 mb-2">
           <span>Debt Cleared</span>
-          <span className="font-bold text-blue-600">{pct}%</span>
+          <span className="font-bold text-blue-600">{pctProp}%</span>
         </div>
         <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-          <div className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full transition-all" style={{ width: `${Math.max(pct, 1)}%` }} />
+          <div className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full transition-all" style={{ width: `${Math.max(pctProp, 1)}%` }} />
         </div>
         <div className="flex justify-between text-xs text-slate-400 mt-2">
           <span>Paid: {fmt(totalPaid, true)}</span>
+          {clearanceMonth && (
+            <span className="text-emerald-600 font-semibold">Clears by {clearanceMonth.monthName}</span>
+          )}
           <span>Total: {fmt(totalDebt, true)}</span>
+        </div>
+      </div>
+
+      {/* Salary breakdown — WHERE YOUR MONEY GOES */}
+      <div className="glass rounded-2xl p-4">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Salary Breakdown</h3>
+          <span className="text-sm font-bold text-slate-900">{fmt(salary, true)}</span>
+        </div>
+
+        {/* Stacked bar */}
+        <div className="flex h-3 rounded-full overflow-hidden mb-3 gap-0.5">
+          {debtPct > 0 && <div className="bg-orange-400 rounded-l-full" style={{ width: `${debtPct}%` }} />}
+          {expPct > 0 && <div className="bg-blue-400" style={{ width: `${expPct}%` }} />}
+          {freePct > 0 && <div className="bg-emerald-400 rounded-r-full flex-1" />}
+        </div>
+
+        {/* Legend + rows */}
+        <div className="space-y-1.5">
+          <BreakRow dot="bg-orange-400" label={`Debt → Dad + Di`} amount={debtAmount} salary={salary}
+            sub={`${Math.round(DEBT_RATIO * 100)}% of salary · Dad ${fmt(m.toDad, true)} / Di ${fmt(m.toDi, true)}`} />
+          {emiAmt > 0 && <BreakRow dot="bg-purple-400" label="Loan EMIs" amount={emiAmt} salary={salary} />}
+          {(rentAmt > 0 || !m.hasEntry) && <BreakRow dot="bg-blue-400" label="Rent" amount={rentAmt || 1950} salary={salary} sub={m.hasEntry ? undefined : 'estimated'} />}
+          {(foodAmt > 0 || !m.hasEntry) && <BreakRow dot="bg-sky-400" label="Food" amount={foodAmt || 3000} salary={salary} sub={m.hasEntry ? undefined : 'estimated'} />}
+          {elecAmt > 0 && <BreakRow dot="bg-yellow-400" label="Electricity" amount={elecAmt} salary={salary} />}
+          {mobAmt > 0 && <BreakRow dot="bg-pink-400" label="Mobile" amount={mobAmt} salary={salary} />}
+          {otherAmt > 0 && <BreakRow dot="bg-slate-400" label="Other" amount={otherAmt} salary={salary} />}
+          <div className="border-t border-slate-100 pt-1.5">
+            <BreakRow dot="bg-emerald-400" label="Free / Savings" amount={freeAmt} salary={salary} bold />
+          </div>
         </div>
       </div>
 
@@ -87,7 +135,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct, 
         </div>
       </div>
 
-      {/* Debt Balance + Months Remaining */}
+      {/* Debt Balance */}
       <div>
         <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">Debt Balance</h2>
         <div className="grid grid-cols-2 gap-2.5 mb-2.5">
@@ -95,14 +143,14 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct, 
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Dad</div>
             <div className="text-lg font-bold text-orange-600 mt-0.5">{fmt(m.dadBalance, true)}</div>
             <div className="text-xs text-slate-400 mt-0.5">
-              {m.dadBalance === 0 ? '✓ Cleared!' : `~${dadMonthsLeft} months left`}
+              {m.dadBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDad, true)}/mo`}
             </div>
           </div>
           <div className="glass rounded-2xl p-3.5">
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Di</div>
             <div className="text-lg font-bold text-orange-600 mt-0.5">{fmt(m.diBalance, true)}</div>
             <div className="text-xs text-slate-400 mt-0.5">
-              {m.diBalance === 0 ? '✓ Cleared!' : `~${diMonthsLeft} months left`}
+              {m.diBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDi, true)}/mo`}
             </div>
           </div>
         </div>
@@ -111,12 +159,12 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct, 
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Total Remaining</div>
             <div className="text-lg font-bold text-red-600 mt-0.5">{fmt(m.totalDebtBalance, true)}</div>
           </div>
-          <div className="text-right">
-            <div className="text-[10px] text-slate-400">Est. clearance</div>
-            <div className="text-sm font-bold text-slate-600">
-              {m.totalDebtBalance === 0 ? 'Done!' : `~${Math.max(dadMonthsLeft, diMonthsLeft)} months`}
+          {clearanceMonth && (
+            <div className="text-right">
+              <div className="text-[10px] text-slate-400">Projected clearance</div>
+              <div className="text-sm font-bold text-emerald-600">{clearanceMonth.monthName}</div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -157,8 +205,8 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct, 
         <div className="space-y-2.5">
           <Row label="Emergency Fund" value={fmt(m.suggestedEF, true)}    color="text-amber-600" />
           <Row label="Savings"        value={fmt(m.suggestedSavings, true)} color="text-emerald-600" />
-          <Row label="To Dad"         value={fmt(m.toDad || Math.floor(m.plannedDebt / 2), true)} color="text-blue-600" />
-          <Row label="To Di"          value={fmt(m.toDi  || Math.ceil(m.plannedDebt / 2),  true)} color="text-blue-600" />
+          <Row label="To Dad"         value={fmt(m.toDad, true)} color="text-blue-600" />
+          <Row label="To Di"          value={fmt(m.toDi, true)}  color="text-blue-600" />
         </div>
       </div>
 
@@ -206,17 +254,14 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct, 
                         {isGave ? '+' : '-'}{fmt(f.amount, true)}
                       </span>
                     </div>
-                    {f.reason && (
-                      <div className="text-xs text-slate-600 mt-0.5 truncate">{f.reason}</div>
-                    )}
+                    {f.reason && <div className="text-xs text-slate-600 mt-0.5 truncate">{f.reason}</div>}
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className="text-[10px] text-slate-400">{fmtDate(f.transaction_date)}</span>
-                      {pending > 0 && (
+                      {pending > 0 ? (
                         <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isGave ? 'bg-blue-50 text-blue-600' : 'bg-red-50 text-red-600'}`}>
                           {fmt(pending, true)} pending
                         </span>
-                      )}
-                      {pending === 0 && (
+                      ) : (
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">Settled</span>
                       )}
                     </div>
@@ -229,6 +274,27 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct, 
       )}
 
       <div className="h-2" />
+    </div>
+  );
+}
+
+function BreakRow({ dot, label, amount, salary, sub, bold }: {
+  dot: string; label: string; amount: number; salary: number; sub?: string; bold?: boolean;
+}) {
+  const p = pct(amount, salary);
+  return (
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-2 min-w-0">
+        <div className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+        <div className="min-w-0">
+          <span className={`text-sm ${bold ? 'font-bold text-slate-900' : 'text-slate-600'}`}>{label}</span>
+          {sub && <span className="text-[10px] text-slate-400 ml-1.5">{sub}</span>}
+        </div>
+      </div>
+      <div className="text-right shrink-0 ml-2">
+        <span className={`text-sm ${bold ? 'font-bold text-emerald-600' : 'font-semibold text-slate-700'}`}>{fmt(amount)}</span>
+        <span className="text-[10px] text-slate-400 ml-1">{p}%</span>
+      </div>
     </div>
   );
 }

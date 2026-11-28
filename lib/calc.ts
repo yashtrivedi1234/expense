@@ -1,15 +1,14 @@
 export const DAD_TOTAL = 59190;
 export const DI_TOTAL = 155026;
 export const MONTHS = 18;
+// Fraction of monthly salary allocated to debt repayment
+export const DEBT_RATIO = 0.75;
 
 export const MONTH_NAMES = [
   'Nov-26','Dec-26','Jan-27','Feb-27','Mar-27','Apr-27',
   'May-27','Jun-27','Jul-27','Aug-27','Sep-27','Oct-27',
   'Nov-27','Dec-27','Jan-28','Feb-28','Mar-28','Apr-28',
 ];
-
-// Planned monthly debt payments — first and last adjusted, rest ₹12,000
-export const PLANNED_DEBT: number[] = [10533, ...Array(16).fill(12000), 11683];
 
 export interface SalaryTier {
   id: number;
@@ -118,15 +117,31 @@ export function computeAllMonths(
 ): ComputedMonth[] {
   const entryMap = new Map(entries.map(e => [e.month_index!, e]));
   const result: ComputedMonth[] = [];
-  let dadPaid = 0;
-  let diPaid = 0;
+  const totalDebt = DAD_TOTAL + DI_TOTAL;
+
+  // Track both actual paid (from entries) and planned paid (for projections)
+  let actualDadPaid = 0;
+  let actualDiPaid = 0;
+  let plannedDadPaid = 0;
+  let plannedDiPaid = 0;
 
   for (let i = 1; i <= MONTHS; i++) {
     const entry = entryMap.get(i);
     const hasEntry = !!entry;
 
     const plannedSalary = salaryForMonth(i, tiers);
-    const plannedDebt = PLANNED_DEBT[i - 1];
+
+    // Dynamic planned debt: DEBT_RATIO of salary, capped at remaining debt
+    const plannedRemaining = Math.max(0, totalDebt - plannedDadPaid - plannedDiPaid);
+    const plannedDebt = Math.min(plannedRemaining, Math.floor(plannedSalary * DEBT_RATIO));
+
+    // Advance planned running totals
+    const pDadRem = Math.max(0, DAD_TOTAL - plannedDadPaid);
+    const pDiRem  = Math.max(0, DI_TOTAL  - plannedDiPaid);
+    const { toDad: pToDad, toDi: pToDi } = splitDebt(plannedDebt, pDadRem, pDiRem);
+    plannedDadPaid += pToDad;
+    plannedDiPaid  += pToDi;
+
     const otherIncome = entry?.other_income ?? 0;
     const actualDebtPaid = entry?.actual_debt_paid ?? 0;
     const rent = entry?.rent ?? 0;
@@ -137,14 +152,27 @@ export function computeAllMonths(
     const actualEF = entry?.actual_ef ?? 0;
     const actualSavings = entry?.actual_savings ?? 0;
 
-    const dadRem = Math.max(0, DAD_TOTAL - dadPaid);
-    const diRem = Math.max(0, DI_TOTAL - diPaid);
-    const { toDad, toDi } = splitDebt(actualDebtPaid, dadRem, diRem);
-    dadPaid += toDad;
-    diPaid += toDi;
+    // Actual paid split (only advances when entry exists)
+    const aDadRem = Math.max(0, DAD_TOTAL - actualDadPaid);
+    const aDiRem  = Math.max(0, DI_TOTAL  - actualDiPaid);
+    const { toDad: aToDad, toDi: aToDi } = hasEntry
+      ? splitDebt(actualDebtPaid, aDadRem, aDiRem)
+      : { toDad: 0, toDi: 0 };
+    if (hasEntry) {
+      actualDadPaid += aToDad;
+      actualDiPaid  += aToDi;
+    }
 
-    const dadBalance = Math.max(0, DAD_TOTAL - dadPaid);
-    const diBalance = Math.max(0, DI_TOTAL - diPaid);
+    // Balance: use actual for entered months, planned projection for future
+    const dadBalance = hasEntry
+      ? Math.max(0, DAD_TOTAL - actualDadPaid)
+      : Math.max(0, DAD_TOTAL - plannedDadPaid);
+    const diBalance = hasEntry
+      ? Math.max(0, DI_TOTAL - actualDiPaid)
+      : Math.max(0, DI_TOTAL - plannedDiPaid);
+
+    const toDad = hasEntry ? aToDad : pToDad;
+    const toDi  = hasEntry ? aToDi  : pToDi;
 
     const loanEMIs: LoanEMI[] = loans
       .filter(l => i >= l.start_month_index && i < l.start_month_index + l.tenure_months)
@@ -153,7 +181,9 @@ export function computeAllMonths(
 
     const totalIncome = plannedSalary + otherIncome;
     const totalExpenses = rent + food + electricity + mobile + otherExpense;
-    const netAvailable = totalIncome - actualDebtPaid - totalEMIs - totalExpenses;
+    // For entered months use actual paid; for future months use planned debt
+    const debtForNet = hasEntry ? actualDebtPaid : plannedDebt;
+    const netAvailable = totalIncome - debtForNet - totalEMIs - totalExpenses;
     const suggestedEF = netAvailable > 0 ? Math.floor(netAvailable / 2) : 0;
     const suggestedSavings = netAvailable > 0 ? netAvailable - suggestedEF : 0;
     const unallocated = netAvailable - actualEF - actualSavings;
