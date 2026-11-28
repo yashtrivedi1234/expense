@@ -46,9 +46,16 @@ export async function initDB() {
       amount INT NOT NULL DEFAULT 0,
       amount_returned INT DEFAULT 0,
       notes TEXT DEFAULT '',
+      reason TEXT DEFAULT '',
+      transaction_date DATE DEFAULT CURRENT_DATE,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `;
+  // migrate: add reason + transaction_date if missing
+  await sql`ALTER TABLE friends_dues ADD COLUMN IF NOT EXISTS reason TEXT DEFAULT ''`;
+  await sql`ALTER TABLE friends_dues ADD COLUMN IF NOT EXISTS transaction_date DATE DEFAULT CURRENT_DATE`;
+  // add notes to monthly_entries for expense descriptions
+  await sql`ALTER TABLE monthly_entries ADD COLUMN IF NOT EXISTS other_expense_notes TEXT DEFAULT ''`;
 
   const existing = await sql`SELECT COUNT(*)::int AS count FROM salary_tiers`;
   if (existing[0].count === 0) {

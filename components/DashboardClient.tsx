@@ -1,24 +1,42 @@
 'use client';
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
 import MetricCard from './MetricCard';
-import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL } from '@/lib/calc';
-import type { ComputedMonth } from '@/lib/calc';
+import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL, PLANNED_DEBT } from '@/lib/calc';
+import type { ComputedMonth, FriendDue } from '@/lib/calc';
 
 interface Props {
   months: ComputedMonth[];
   initialMonth: number;
   totalPaid: number;
   pct: number;
+  friends: FriendDue[];
 }
 
-export default function DashboardClient({ months, initialMonth, totalPaid, pct }: Props) {
+function monthsRemainingFor(balance: number, monthlyPayment: number): number {
+  if (balance <= 0 || monthlyPayment <= 0) return 0;
+  return Math.ceil(balance / monthlyPayment);
+}
+
+function fmtDate(d: string) {
+  if (!d) return '';
+  const dt = new Date(d);
+  return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' });
+}
+
+export default function DashboardClient({ months, initialMonth, totalPaid, pct, friends }: Props) {
   const [current, setCurrent] = useState(initialMonth);
   const m = months[current - 1];
   const totalDebt = DAD_TOTAL + DI_TOTAL;
 
-  const dadMonthsLeft = m.dadBalance > 0 ? Math.ceil(m.dadBalance / (m.plannedDebt / 2)) : 0;
-  const diMonthsLeft  = m.diBalance > 0  ? Math.ceil(m.diBalance  / (m.plannedDebt / 2)) : 0;
+  const avgMonthly = PLANNED_DEBT.reduce((a, b) => a + b, 0) / PLANNED_DEBT.length;
+  const dadMonthsLeft = monthsRemainingFor(m.dadBalance, avgMonthly / 2);
+  const diMonthsLeft  = monthsRemainingFor(m.diBalance,  avgMonthly / 2);
+
+  const pendingGave = friends.filter(f => f.type === 'gave' && f.amount - f.amount_returned > 0);
+  const pendingOwe  = friends.filter(f => f.type === 'owe'  && f.amount - f.amount_returned > 0);
+  const totalOwedToMe = pendingGave.reduce((s, f) => s + f.amount - f.amount_returned, 0);
+  const totalIOwe     = pendingOwe.reduce((s, f) => s + f.amount - f.amount_returned, 0);
 
   return (
     <div className="space-y-5">
@@ -30,7 +48,6 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct }
             {pct}% cleared · {totalDebt - totalPaid > 0 ? fmt(totalDebt - totalPaid, true) + ' remaining' : 'All paid! 🎉'}
           </p>
         </div>
-        {/* Month selector */}
         <div className="flex items-center gap-2 glass rounded-2xl px-3 py-2">
           <button onClick={() => setCurrent(c => Math.max(1, c - 1))} disabled={current === 1} className="text-slate-400 disabled:opacity-30 p-0.5">
             <ChevronLeft size={16} />
@@ -70,13 +87,36 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct }
         </div>
       </div>
 
-      {/* Debt Balance */}
+      {/* Debt Balance + Months Remaining */}
       <div>
         <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">Debt Balance</h2>
-        <div className="grid grid-cols-3 gap-2.5">
-          <MetricCard label="Dad Remaining" value={fmt(m.dadBalance, true)} sub={dadMonthsLeft > 0 ? `~${dadMonthsLeft}m left` : 'Cleared!'} color={m.dadBalance === 0 ? 'green' : 'orange'} />
-          <MetricCard label="Di Remaining"  value={fmt(m.diBalance, true)}  sub={diMonthsLeft  > 0 ? `~${diMonthsLeft}m left`  : 'Cleared!'} color={m.diBalance  === 0 ? 'green' : 'orange'} />
-          <MetricCard label="Total Debt"    value={fmt(m.totalDebtBalance, true)} color={m.totalDebtBalance === 0 ? 'green' : 'red'} />
+        <div className="grid grid-cols-2 gap-2.5 mb-2.5">
+          <div className="glass rounded-2xl p-3.5">
+            <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Dad</div>
+            <div className="text-lg font-bold text-orange-600 mt-0.5">{fmt(m.dadBalance, true)}</div>
+            <div className="text-xs text-slate-400 mt-0.5">
+              {m.dadBalance === 0 ? '✓ Cleared!' : `~${dadMonthsLeft} months left`}
+            </div>
+          </div>
+          <div className="glass rounded-2xl p-3.5">
+            <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Di</div>
+            <div className="text-lg font-bold text-orange-600 mt-0.5">{fmt(m.diBalance, true)}</div>
+            <div className="text-xs text-slate-400 mt-0.5">
+              {m.diBalance === 0 ? '✓ Cleared!' : `~${diMonthsLeft} months left`}
+            </div>
+          </div>
+        </div>
+        <div className="glass rounded-2xl p-3.5 flex items-center justify-between">
+          <div>
+            <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Total Remaining</div>
+            <div className="text-lg font-bold text-red-600 mt-0.5">{fmt(m.totalDebtBalance, true)}</div>
+          </div>
+          <div className="text-right">
+            <div className="text-[10px] text-slate-400">Est. clearance</div>
+            <div className="text-sm font-bold text-slate-600">
+              {m.totalDebtBalance === 0 ? 'Done!' : `~${Math.max(dadMonthsLeft, diMonthsLeft)} months`}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -121,6 +161,72 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct }
           <Row label="To Di"          value={fmt(m.toDi  || Math.ceil(m.plannedDebt / 2),  true)} color="text-blue-600" />
         </div>
       </div>
+
+      {/* Friend money summary */}
+      {(totalOwedToMe > 0 || totalIOwe > 0) && (
+        <div className="grid grid-cols-2 gap-2.5">
+          {totalOwedToMe > 0 && (
+            <div className="glass rounded-2xl p-3.5">
+              <div className="flex items-center gap-1 text-[10px] text-slate-500 uppercase tracking-widest font-semibold">
+                <ArrowUpRight size={11} className="text-blue-500" /> They Owe Me
+              </div>
+              <div className="text-base font-bold text-blue-600 mt-0.5">{fmt(totalOwedToMe, true)}</div>
+              <div className="text-xs text-slate-400">{pendingGave.length} pending</div>
+            </div>
+          )}
+          {totalIOwe > 0 && (
+            <div className="glass rounded-2xl p-3.5">
+              <div className="flex items-center gap-1 text-[10px] text-slate-500 uppercase tracking-widest font-semibold">
+                <ArrowDownLeft size={11} className="text-red-500" /> I Owe
+              </div>
+              <div className="text-base font-bold text-red-600 mt-0.5">{fmt(totalIOwe, true)}</div>
+              <div className="text-xs text-slate-400">{pendingOwe.length} pending</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Friend transaction log */}
+      {friends.length > 0 && (
+        <div className="glass rounded-2xl p-4">
+          <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-3">Money Log</h3>
+          <div className="space-y-3">
+            {friends.map(f => {
+              const pending = f.amount - f.amount_returned;
+              const isGave = f.type === 'gave';
+              return (
+                <div key={f.id} className="flex items-start gap-3">
+                  <div className={`mt-0.5 rounded-full p-1 shrink-0 ${isGave ? 'bg-blue-50 text-blue-500' : 'bg-red-50 text-red-500'}`}>
+                    {isGave ? <ArrowUpRight size={12} /> : <ArrowDownLeft size={12} />}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-900 truncate">{f.name}</span>
+                      <span className={`text-sm font-bold shrink-0 ${isGave ? 'text-blue-600' : 'text-red-600'}`}>
+                        {isGave ? '+' : '-'}{fmt(f.amount, true)}
+                      </span>
+                    </div>
+                    {f.reason && (
+                      <div className="text-xs text-slate-600 mt-0.5 truncate">{f.reason}</div>
+                    )}
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className="text-[10px] text-slate-400">{fmtDate(f.transaction_date)}</span>
+                      {pending > 0 && (
+                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isGave ? 'bg-blue-50 text-blue-600' : 'bg-red-50 text-red-600'}`}>
+                          {fmt(pending, true)} pending
+                        </span>
+                      )}
+                      {pending === 0 && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">Settled</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="h-2" />
     </div>

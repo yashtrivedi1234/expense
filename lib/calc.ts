@@ -48,6 +48,9 @@ export interface FriendDue {
   amount: number;
   amount_returned: number;
   notes: string;
+  reason: string;
+  transaction_date: string;
+  created_at: string;
 }
 
 export interface LoanEMI {

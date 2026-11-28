@@ -5,10 +5,21 @@ import { Plus, Trash2, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
 import { fmt } from '@/lib/calc';
 import type { FriendDue } from '@/lib/calc';
 
+function today() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function fmtDate(d: string) {
+  if (!d) return '';
+  const dt = new Date(d);
+  return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' });
+}
+
 export default function FriendsClient({ friends }: { friends: FriendDue[] }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ type: 'gave' as 'gave' | 'owe', name: '', amount: 0, notes: '' });
+  const [form, setForm] = useState({ type: 'gave' as 'gave' | 'owe', name: '', amount: 0, reason: '', notes: '', transaction_date: today() });
+  const [reasonError, setReasonError] = useState(false);
   const [returning, setReturning] = useState<number | null>(null);
 
   const gave = friends.filter(f => f.type === 'gave');
@@ -17,10 +28,12 @@ export default function FriendsClient({ friends }: { friends: FriendDue[] }) {
   const oweBalance  = owe.reduce((s,  f) => s + f.amount - f.amount_returned, 0);
 
   async function save() {
+    if (!form.reason.trim()) { setReasonError(true); return; }
+    setReasonError(false);
     await fetch('/api/friends', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
     router.refresh();
     setAdding(false);
-    setForm({ type: 'gave', name: '', amount: 0, notes: '' });
+    setForm({ type: 'gave', name: '', amount: 0, reason: '', notes: '', transaction_date: today() });
   }
 
   async function del(id: number) {
@@ -51,9 +64,9 @@ export default function FriendsClient({ friends }: { friends: FriendDue[] }) {
           <div className="text-xs text-slate-400">pending recovery</div>
         </div>
         <div className="glass rounded-2xl p-3.5">
-          <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">They Owe Me</div>
+          <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">I Owe</div>
           <div className="text-lg font-bold text-red-600 mt-0.5">{fmt(oweBalance, true)}</div>
-          <div className="text-xs text-slate-400">I owe them</div>
+          <div className="text-xs text-slate-400">to return</div>
         </div>
       </div>
 
@@ -64,7 +77,7 @@ export default function FriendsClient({ friends }: { friends: FriendDue[] }) {
             {(['gave', 'owe'] as const).map(t => (
               <button key={t} onClick={() => setForm(f => ({ ...f, type: t }))}
                 className={`py-2 rounded-lg text-sm font-semibold transition-colors ${form.type === t ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>
-                {t === 'gave' ? '↑ I Gave' : '↓ They Owe Me'}
+                {t === 'gave' ? '↑ I Gave' : '↓ I Borrowed'}
               </button>
             ))}
           </div>
@@ -78,10 +91,31 @@ export default function FriendsClient({ friends }: { friends: FriendDue[] }) {
               <input type="number" value={form.amount || ''} onChange={e => setForm(f => ({ ...f, amount: parseInt(e.target.value) || 0 }))} placeholder="500" />
             </div>
           </div>
-          <input type="text" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Notes (optional)" />
+          <div>
+            <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">
+              Date
+            </label>
+            <input type="date" value={form.transaction_date} onChange={e => setForm(f => ({ ...f, transaction_date: e.target.value }))} />
+          </div>
+          <div>
+            <label className={`text-[11px] uppercase tracking-wide mb-1 block font-semibold ${reasonError ? 'text-red-500' : 'text-slate-500'}`}>
+              Reason {reasonError && '— required!'}
+            </label>
+            <input
+              type="text"
+              value={form.reason}
+              onChange={e => { setForm(f => ({ ...f, reason: e.target.value })); setReasonError(false); }}
+              placeholder={form.type === 'gave' ? 'Why did you give? e.g. medical, travel…' : 'Why did you borrow? e.g. rent, emergency…'}
+              className={reasonError ? 'border-red-400 ring-1 ring-red-400' : ''}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Notes (optional)</label>
+            <input type="text" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Any extra details" />
+          </div>
           <div className="flex gap-2">
             <button onClick={save} className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold">Save</button>
-            <button onClick={() => setAdding(false)} className="px-4 py-2.5 rounded-xl glass text-sm text-slate-600 border border-slate-200">Cancel</button>
+            <button onClick={() => { setAdding(false); setReasonError(false); }} className="px-4 py-2.5 rounded-xl glass text-sm text-slate-600 border border-slate-200">Cancel</button>
           </div>
         </div>
       )}
@@ -100,11 +134,11 @@ export default function FriendsClient({ friends }: { friends: FriendDue[] }) {
         </section>
       )}
 
-      {/* They Owe Me */}
+      {/* I Borrowed */}
       {owe.length > 0 && (
         <section>
           <h2 className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">
-            <ArrowDownLeft size={14} className="text-red-500" /> They Owe Me
+            <ArrowDownLeft size={14} className="text-red-500" /> I Borrowed
           </h2>
           <div className="space-y-2">
             {owe.map(f => (
@@ -133,22 +167,29 @@ function FriendRow({ f, onDelete, isReturning, onReturn, onUpdateReturn, onCance
   const [retVal, setRetVal] = useState(f.amount_returned);
   const pending = f.amount - f.amount_returned;
   const done = pending === 0;
+  const isGave = f.type === 'gave';
 
   return (
     <div className={`glass rounded-2xl p-4 ${done ? 'opacity-60' : ''}`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex items-start justify-between">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-sm text-slate-900">{f.name}</span>
+            {f.transaction_date && (
+              <span className="text-[10px] text-slate-400">{fmtDate(f.transaction_date)}</span>
+            )}
             {done && <span className="text-[10px] bg-emerald-100 text-emerald-600 rounded-full px-2 py-0.5 font-semibold">Settled</span>}
           </div>
+          {f.reason && (
+            <div className="text-xs text-blue-700 font-medium mt-0.5">{f.reason}</div>
+          )}
           <div className="text-xs text-slate-500 mt-0.5">
-            Total: {fmt(f.amount)} · Returned: {fmt(f.amount_returned)} ·{' '}
-            Pending: <span className={done ? 'text-emerald-600' : f.type === 'gave' ? 'text-blue-600' : 'text-red-600'}>{fmt(pending)}</span>
+            {fmt(f.amount)} · Returned: {fmt(f.amount_returned)} ·{' '}
+            Pending: <span className={done ? 'text-emerald-600' : isGave ? 'text-blue-600' : 'text-red-600'}>{fmt(pending)}</span>
           </div>
           {f.notes && <div className="text-xs text-slate-400 mt-0.5">{f.notes}</div>}
         </div>
-        <div className="flex gap-1">
+        <div className="flex gap-1 shrink-0 ml-2">
           {!done && <button onClick={onReturn} className="text-xs text-blue-600 font-semibold p-2">Return</button>}
           <button onClick={() => onDelete(f.id)} className="text-red-400 hover:text-red-600 p-2"><Trash2 size={14} /></button>
         </div>
