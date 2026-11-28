@@ -164,6 +164,11 @@ export function computeAllMonths(
     const hasEntry = !!entry;
     const plannedSalary = salaryForMonth(i, tiers);
 
+    const loanEMIs: LoanEMI[] = loans
+      .filter(l => i >= l.start_month_index && i < l.start_month_index + l.tenure_months)
+      .map(l => ({ loanId: l.id, loanName: l.name, emi: calcEMI(l.principal, l.annual_rate, l.tenure_months) }));
+    const totalEMIs = loanEMIs.reduce((s, l) => s + l.emi, 0);
+
     // Planned debt: 75% of salary BUT capped to always leave MIN_BUFFER after basics
     // This ensures misc/EF/savings are always possible even at low salary
     const projRemaining  = Math.max(0, totalDebt - projDadPaid - projDiPaid);
@@ -210,11 +215,6 @@ export function computeAllMonths(
 
     const dadBalance = Math.max(0, DAD_TOTAL - (hasEntry ? actualDadPaid : projDadPaid));
     const diBalance  = Math.max(0, DI_TOTAL  - (hasEntry ? actualDiPaid  : projDiPaid));
-
-    const loanEMIs: LoanEMI[] = loans
-      .filter(l => i >= l.start_month_index && i < l.start_month_index + l.tenure_months)
-      .map(l => ({ loanId: l.id, loanName: l.name, emi: calcEMI(l.principal, l.annual_rate, l.tenure_months) }));
-    const totalEMIs = loanEMIs.reduce((s, l) => s + l.emi, 0);
 
     const totalIncome    = plannedSalary + otherIncome;
     const totalExpenses  = rent + food + electricity + mobile + otherExpense;
