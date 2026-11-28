@@ -118,15 +118,15 @@ export default function MonthModal({ month, onClose }: Props) {
           ) : (
             <div className="grid grid-cols-3 gap-2 text-center">
               <div>
-                <div className="text-xs font-bold text-amber-600">{fmt(hintMisc, true)}</div>
+                <div className="text-xs font-bold text-amber-600">{fmt(hintMisc)}</div>
                 <div className="text-[10px] text-slate-400">Misc (40%)</div>
               </div>
               <div>
-                <div className="text-xs font-bold text-blue-600">{fmt(hintEF, true)}</div>
+                <div className="text-xs font-bold text-blue-600">{fmt(hintEF)}</div>
                 <div className="text-[10px] text-slate-400">Emergency (30%)</div>
               </div>
               <div>
-                <div className="text-xs font-bold text-emerald-600">{fmt(hintSavings, true)}</div>
+                <div className="text-xs font-bold text-emerald-600">{fmt(hintSavings)}</div>
                 <div className="text-[10px] text-slate-400">Savings (30%)</div>
               </div>
             </div>

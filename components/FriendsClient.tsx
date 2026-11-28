@@ -60,12 +60,12 @@ export default function FriendsClient({ friends }: { friends: FriendDue[] }) {
       <div className="grid grid-cols-2 gap-3">
         <div className="glass rounded-2xl p-3.5">
           <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">I Gave</div>
-          <div className="text-lg font-bold text-blue-600 mt-0.5">{fmt(gaveBalance, true)}</div>
+          <div className="text-lg font-bold text-blue-600 mt-0.5">{fmt(gaveBalance)}</div>
           <div className="text-xs text-slate-400">pending recovery</div>
         </div>
         <div className="glass rounded-2xl p-3.5">
           <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">I Owe</div>
-          <div className="text-lg font-bold text-red-600 mt-0.5">{fmt(oweBalance, true)}</div>
+          <div className="text-lg font-bold text-red-600 mt-0.5">{fmt(oweBalance)}</div>
           <div className="text-xs text-slate-400">to return</div>
         </div>
       </div>

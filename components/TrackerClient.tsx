@@ -30,13 +30,13 @@ export default function TrackerClient({ months }: { months: ComputedMonth[] }) {
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
               {m.hasEntry
-                ? `Paid: ${fmt(m.actualDebtPaid, true)} · Expenses: ${fmt(m.totalExpenses, true)}`
-                : `Planned: ${fmt(m.plannedDebt, true)} · Salary: ${fmt(m.plannedSalary, true)}`}
+                ? `Paid: ${fmt(m.actualDebtPaid)} · Expenses: ${fmt(m.totalExpenses)}`
+                : `Planned: ${fmt(m.plannedDebt)} · Salary: ${fmt(m.plannedSalary)}`}
             </div>
           </div>
           <div className="text-right">
             <div className={`text-sm font-bold ${m.hasEntry ? (m.unallocated >= 0 ? 'text-emerald-600' : 'text-red-600') : 'text-slate-400'}`}>
-              {m.hasEntry ? fmt(m.unallocated, true) : fmt(m.plannedSalary - m.plannedDebt - m.totalEMIs, true)}
+              {m.hasEntry ? fmt(m.unallocated) : fmt(m.plannedSalary - m.plannedDebt - m.totalEMIs)}
             </div>
             <div className="text-[10px] text-slate-400">{m.hasEntry ? 'unallocated' : 'est. net'}</div>
           </div>

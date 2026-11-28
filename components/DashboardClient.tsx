@@ -63,7 +63,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
         <div>
           <h1 className="text-xl font-bold text-slate-900">Dashboard</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            {pctProp}% cleared · {totalDebt - totalPaid > 0 ? fmt(totalDebt - totalPaid, true) + ' remaining' : 'All paid! 🎉'}
+            {pctProp}% cleared · {totalDebt - totalPaid > 0 ? fmt(totalDebt - totalPaid) + ' remaining' : 'All paid! 🎉'}
           </p>
         </div>
         <div className="flex items-center gap-2 glass rounded-2xl px-3 py-2">
@@ -90,11 +90,11 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
           <div className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full transition-all" style={{ width: `${Math.max(pctProp, 1)}%` }} />
         </div>
         <div className="flex justify-between text-xs text-slate-400 mt-2">
-          <span>Paid: {fmt(totalPaid, true)}</span>
+          <span>Paid: {fmt(totalPaid)}</span>
           {clearanceMonth && (
             <span className="text-emerald-600 font-semibold">Clears by {clearanceMonth.monthName}</span>
           )}
-          <span>Total: {fmt(totalDebt, true)}</span>
+          <span>Total: {fmt(totalDebt)}</span>
         </div>
       </div>
 
@@ -102,7 +102,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
       <div className="glass rounded-2xl p-4">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Salary Breakdown</h3>
-          <span className="text-sm font-bold text-slate-900">{fmt(salary, true)}</span>
+          <span className="text-sm font-bold text-slate-900">{fmt(salary)}</span>
         </div>
 
         {/* Stacked bar */}
@@ -132,9 +132,9 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
       <div>
         <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">This Month</h2>
         <div className="grid grid-cols-3 gap-2.5">
-          <MetricCard label="Salary" value={fmt(m.plannedSalary, true)} color="blue" />
-          <MetricCard label="Debt Due" value={fmt(m.plannedDebt, true)} color="orange" />
-          <MetricCard label="Net Left" value={fmt(m.netAvailable, true)} color={m.netAvailable >= 0 ? 'green' : 'red'} />
+          <MetricCard label="Salary" value={fmt(m.plannedSalary)} color="blue" />
+          <MetricCard label="Debt Due" value={fmt(m.plannedDebt)} color="orange" />
+          <MetricCard label="Net Left" value={fmt(m.netAvailable)} color={m.netAvailable >= 0 ? 'green' : 'red'} />
         </div>
       </div>
 
@@ -144,23 +144,23 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
         <div className="grid grid-cols-2 gap-2.5 mb-2.5">
           <div className="glass rounded-2xl p-3.5">
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Dad</div>
-            <div className="text-lg font-bold text-orange-600 mt-0.5">{fmt(m.dadBalance, true)}</div>
+            <div className="text-lg font-bold text-orange-600 mt-0.5">{fmt(m.dadBalance)}</div>
             <div className="text-xs text-slate-400 mt-0.5">
-              {m.dadBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDad, true)}/mo`}
+              {m.dadBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDad)}/mo`}
             </div>
           </div>
           <div className="glass rounded-2xl p-3.5">
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Di</div>
-            <div className="text-lg font-bold text-orange-600 mt-0.5">{fmt(m.diBalance, true)}</div>
+            <div className="text-lg font-bold text-orange-600 mt-0.5">{fmt(m.diBalance)}</div>
             <div className="text-xs text-slate-400 mt-0.5">
-              {m.diBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDi, true)}/mo`}
+              {m.diBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDi)}/mo`}
             </div>
           </div>
         </div>
         <div className="glass rounded-2xl p-3.5 flex items-center justify-between">
           <div>
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Total Remaining</div>
-            <div className="text-lg font-bold text-red-600 mt-0.5">{fmt(m.totalDebtBalance, true)}</div>
+            <div className="text-lg font-bold text-red-600 mt-0.5">{fmt(m.totalDebtBalance)}</div>
           </div>
           {clearanceMonth && (
             <div className="text-right">
@@ -176,9 +176,9 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
         <div>
           <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-2">Actual This Month</h2>
           <div className="grid grid-cols-3 gap-2.5">
-            <MetricCard label="Debt Paid"   value={fmt(m.actualDebtPaid, true)} color="blue" />
-            <MetricCard label="Expenses"    value={fmt(m.totalExpenses, true)}  color="orange" />
-            <MetricCard label="Unallocated" value={fmt(m.unallocated, true)}    color={m.unallocated >= 0 ? 'green' : 'red'} />
+            <MetricCard label="Debt Paid"   value={fmt(m.actualDebtPaid)} color="blue" />
+            <MetricCard label="Expenses"    value={fmt(m.totalExpenses)}  color="orange" />
+            <MetricCard label="Unallocated" value={fmt(m.unallocated)}    color={m.unallocated >= 0 ? 'green' : 'red'} />
           </div>
         </div>
       )}
@@ -191,12 +191,12 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
             {m.loanEMIs.map(l => (
               <div key={l.loanId} className="flex justify-between text-sm">
                 <span className="text-slate-600">{l.loanName}</span>
-                <span className="font-bold text-orange-600">{fmt(l.emi, true)}</span>
+                <span className="font-bold text-orange-600">{fmt(l.emi)}</span>
               </div>
             ))}
             <div className="border-t border-slate-100 pt-2 flex justify-between text-sm font-bold">
               <span className="text-slate-700">Total EMIs</span>
-              <span className="text-orange-600">{fmt(m.totalEMIs, true)}</span>
+              <span className="text-orange-600">{fmt(m.totalEMIs)}</span>
             </div>
           </div>
         </div>
