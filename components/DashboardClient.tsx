@@ -148,6 +148,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
             <div className="text-xs text-slate-400 mt-0.5">
               {m.dadBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDad)}/mo`}
             </div>
+            <div className="text-[10px] text-slate-300 mt-1">of {fmt(DAD_TOTAL)} total</div>
           </div>
           <div className="glass rounded-2xl p-3.5">
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Di</div>
@@ -155,12 +156,14 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
             <div className="text-xs text-slate-400 mt-0.5">
               {m.diBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDi)}/mo`}
             </div>
+            <div className="text-[10px] text-slate-300 mt-1">of {fmt(DI_TOTAL)} total</div>
           </div>
         </div>
         <div className="glass rounded-2xl p-3.5 flex items-center justify-between">
           <div>
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Total Remaining</div>
             <div className="text-lg font-bold text-red-600 mt-0.5">{fmt(m.totalDebtBalance)}</div>
+            <div className="text-[10px] text-slate-300 mt-1">of {fmt(totalDebt)} total</div>
           </div>
           {clearanceMonth && (
             <div className="text-right">
