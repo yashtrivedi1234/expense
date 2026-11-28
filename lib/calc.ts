@@ -1,7 +1,7 @@
 export const DAD_TOTAL = 59190;
 export const DI_TOTAL = 155026;
 export const MONTHS = 18;
-// Fraction of monthly salary allocated to debt repayment
+// 75% of monthly salary goes toward debt repayment
 export const DEBT_RATIO = 0.75;
 
 export const MONTH_NAMES = [
@@ -97,17 +97,39 @@ export function salaryForMonth(monthIndex: number, tiers: SalaryTier[]): number 
   return salary;
 }
 
-export function splitDebt(amount: number, dadRem: number, diRem: number) {
-  const half = amount / 2;
-  const toDad = Math.min(half + Math.max(0, half - diRem), dadRem);
-  const toDi = Math.min(half + Math.max(0, half - dadRem), diRem);
-  return { toDad: Math.round(toDad), toDi: Math.round(toDi) };
+/**
+ * Split `amount` 50/50 between Dad and Di using clean integer math.
+ * Dad gets floor(half), Di gets the remainder.
+ * If one person can't absorb their share (remaining debt too small),
+ * the overflow goes to the other person.
+ *
+ * Examples:
+ *   splitDebt(11, big, big) → {5, 6}   (not 6+6=12 ❌)
+ *   splitDebt(12, 3, big)   → {3, 9}   (dad capped at 3, rest to di)
+ *   splitDebt(100, 0, big)  → {0, 100} (dad cleared, all to di)
+ */
+export function splitDebt(amount: number, dadRem: number, diRem: number): { toDad: number; toDi: number } {
+  const payable = Math.min(amount, dadRem + diRem);
+  if (payable <= 0) return { toDad: 0, toDi: 0 };
+
+  // Dad gets floor half, Di gets exact remainder — no float rounding errors
+  let toDad = Math.min(Math.floor(payable / 2), dadRem);
+  let toDi   = Math.min(payable - toDad, diRem);
+
+  // If Di couldn't absorb their share, give shortfall to Dad
+  const shortfall = payable - toDad - toDi;
+  if (shortfall > 0) toDad = Math.min(toDad + shortfall, dadRem);
+
+  return { toDad, toDi };
 }
 
 export function calcEMI(principal: number, annualRate: number, tenureMonths: number): number {
   if (annualRate === 0) return Math.round(principal / tenureMonths);
   const r = annualRate / 12 / 100;
-  return Math.round((principal * r * Math.pow(1 + r, tenureMonths)) / (Math.pow(1 + r, tenureMonths) - 1));
+  return Math.round(
+    (principal * r * Math.pow(1 + r, tenureMonths)) /
+    (Math.pow(1 + r, tenureMonths) - 1)
+  );
 }
 
 export function computeAllMonths(
@@ -119,74 +141,79 @@ export function computeAllMonths(
   const result: ComputedMonth[] = [];
   const totalDebt = DAD_TOTAL + DI_TOTAL;
 
-  // Track both actual paid (from entries) and planned paid (for projections)
+  // actualDad/DiPaid = running total of REAL payments (from monthly entries)
+  // projDad/DiPaid   = projection from last actual state + planned future payments
+  //                    Syncs to actual after each entered month so projections
+  //                    always start from real data, not hypothetical planned data.
   let actualDadPaid = 0;
-  let actualDiPaid = 0;
-  let plannedDadPaid = 0;
-  let plannedDiPaid = 0;
+  let actualDiPaid  = 0;
+  let projDadPaid   = 0;
+  let projDiPaid    = 0;
 
   for (let i = 1; i <= MONTHS; i++) {
     const entry = entryMap.get(i);
     const hasEntry = !!entry;
-
     const plannedSalary = salaryForMonth(i, tiers);
 
-    // Dynamic planned debt: DEBT_RATIO of salary, capped at remaining debt
-    const plannedRemaining = Math.max(0, totalDebt - plannedDadPaid - plannedDiPaid);
-    const plannedDebt = Math.min(plannedRemaining, Math.floor(plannedSalary * DEBT_RATIO));
+    // Planned debt this month: 75% of salary, capped at projected remaining debt
+    const projRemaining = Math.max(0, totalDebt - projDadPaid - projDiPaid);
+    const plannedDebt   = Math.min(projRemaining, Math.floor(plannedSalary * DEBT_RATIO));
 
-    // Advance planned running totals
-    const pDadRem = Math.max(0, DAD_TOTAL - plannedDadPaid);
-    const pDiRem  = Math.max(0, DI_TOTAL  - plannedDiPaid);
-    const { toDad: pToDad, toDi: pToDi } = splitDebt(plannedDebt, pDadRem, pDiRem);
-    plannedDadPaid += pToDad;
-    plannedDiPaid  += pToDi;
+    // Pre-compute projected split (used for future months and suggested allocation)
+    const pDadRem = Math.max(0, DAD_TOTAL - projDadPaid);
+    const pDiRem  = Math.max(0, DI_TOTAL  - projDiPaid);
+    const { toDad: projToDad, toDi: projToDi } = splitDebt(plannedDebt, pDadRem, pDiRem);
 
-    const otherIncome = entry?.other_income ?? 0;
+    const otherIncome    = entry?.other_income    ?? 0;
     const actualDebtPaid = entry?.actual_debt_paid ?? 0;
-    const rent = entry?.rent ?? 0;
-    const food = entry?.food ?? 0;
-    const electricity = entry?.electricity ?? 0;
-    const mobile = entry?.mobile ?? 0;
-    const otherExpense = entry?.other_expense ?? 0;
-    const actualEF = entry?.actual_ef ?? 0;
-    const actualSavings = entry?.actual_savings ?? 0;
+    const rent           = entry?.rent             ?? 0;
+    const food           = entry?.food             ?? 0;
+    const electricity    = entry?.electricity      ?? 0;
+    const mobile         = entry?.mobile           ?? 0;
+    const otherExpense   = entry?.other_expense    ?? 0;
+    const actualEF       = entry?.actual_ef        ?? 0;
+    const actualSavings  = entry?.actual_savings   ?? 0;
 
-    // Actual paid split (only advances when entry exists)
-    const aDadRem = Math.max(0, DAD_TOTAL - actualDadPaid);
-    const aDiRem  = Math.max(0, DI_TOTAL  - actualDiPaid);
-    const { toDad: aToDad, toDi: aToDi } = hasEntry
-      ? splitDebt(actualDebtPaid, aDadRem, aDiRem)
-      : { toDad: 0, toDi: 0 };
+    let toDad: number;
+    let toDi: number;
+
     if (hasEntry) {
-      actualDadPaid += aToDad;
-      actualDiPaid  += aToDi;
+      // Use what was actually paid this month
+      const aDadRem = Math.max(0, DAD_TOTAL - actualDadPaid);
+      const aDiRem  = Math.max(0, DI_TOTAL  - actualDiPaid);
+      const split   = splitDebt(actualDebtPaid, aDadRem, aDiRem);
+      toDad = split.toDad;
+      toDi  = split.toDi;
+      actualDadPaid += toDad;
+      actualDiPaid  += toDi;
+      // KEY FIX: sync projection to actual so future months project from real state
+      projDadPaid = actualDadPaid;
+      projDiPaid  = actualDiPaid;
+    } else {
+      toDad = projToDad;
+      toDi  = projToDi;
+      projDadPaid += projToDad;
+      projDiPaid  += projToDi;
     }
 
-    // Balance: use actual for entered months, planned projection for future
-    const dadBalance = hasEntry
-      ? Math.max(0, DAD_TOTAL - actualDadPaid)
-      : Math.max(0, DAD_TOTAL - plannedDadPaid);
-    const diBalance = hasEntry
-      ? Math.max(0, DI_TOTAL - actualDiPaid)
-      : Math.max(0, DI_TOTAL - plannedDiPaid);
-
-    const toDad = hasEntry ? aToDad : pToDad;
-    const toDi  = hasEntry ? aToDi  : pToDi;
+    const dadBalance = Math.max(0, DAD_TOTAL - (hasEntry ? actualDadPaid : projDadPaid));
+    const diBalance  = Math.max(0, DI_TOTAL  - (hasEntry ? actualDiPaid  : projDiPaid));
 
     const loanEMIs: LoanEMI[] = loans
       .filter(l => i >= l.start_month_index && i < l.start_month_index + l.tenure_months)
       .map(l => ({ loanId: l.id, loanName: l.name, emi: calcEMI(l.principal, l.annual_rate, l.tenure_months) }));
     const totalEMIs = loanEMIs.reduce((s, l) => s + l.emi, 0);
 
-    const totalIncome = plannedSalary + otherIncome;
-    const totalExpenses = rent + food + electricity + mobile + otherExpense;
-    // For entered months use actual paid; for future months use planned debt
-    const debtForNet = hasEntry ? actualDebtPaid : plannedDebt;
-    const netAvailable = totalIncome - debtForNet - totalEMIs - totalExpenses;
-    const suggestedEF = netAvailable > 0 ? Math.floor(netAvailable / 2) : 0;
-    const suggestedSavings = netAvailable > 0 ? netAvailable - suggestedEF : 0;
-    const unallocated = netAvailable - actualEF - actualSavings;
+    const totalIncome    = plannedSalary + otherIncome;
+    const totalExpenses  = rent + food + electricity + mobile + otherExpense;
+    // Net = salary − debt − EMIs − expenses
+    // For future months (no entry): uses plannedDebt and 0 expenses (planning figure)
+    const debtForNet     = hasEntry ? actualDebtPaid : plannedDebt;
+    const netAvailable   = totalIncome - debtForNet - totalEMIs - totalExpenses;
+    // Emergency fund: floor half of free money; savings: exact remainder
+    const suggestedEF      = netAvailable > 0 ? Math.floor(netAvailable / 2) : 0;
+    const suggestedSavings = netAvailable > 0 ? netAvailable - suggestedEF    : 0;
+    const unallocated      = netAvailable - actualEF - actualSavings;
 
     result.push({
       monthIndex: i, monthName: MONTH_NAMES[i - 1],
@@ -202,9 +229,21 @@ export function computeAllMonths(
   return result;
 }
 
+/**
+ * Format a rupee amount.
+ * compact=true: ≥1L → "₹1.6L", ≥1K → "₹59K" (floor, never inflates)
+ */
 export function fmt(n: number, compact = false): string {
-  const abs = Math.abs(n);
-  if (compact && abs >= 100000) return (n < 0 ? '-' : '') + '₹' + (abs / 100000).toFixed(1) + 'L';
-  if (compact && abs >= 1000) return (n < 0 ? '-' : '') + '₹' + (abs / 1000).toFixed(0) + 'K';
-  return (n < 0 ? '-' : '') + '₹' + abs.toLocaleString('en-IN');
+  const sign = n < 0 ? '-' : '';
+  const abs  = Math.abs(Math.round(n)); // round to nearest rupee first
+  if (compact && abs >= 100000) {
+    const l = abs / 100000;
+    // Show one decimal only if it adds info (e.g. 1.6L not 2.0L)
+    return sign + '₹' + (l % 1 === 0 ? l.toFixed(0) : l.toFixed(1)) + 'L';
+  }
+  if (compact && abs >= 1000) {
+    // Floor so ₹12,500 shows as ₹12K not ₹13K
+    return sign + '₹' + Math.floor(abs / 1000) + 'K';
+  }
+  return sign + '₹' + abs.toLocaleString('en-IN');
 }

@@ -37,18 +37,23 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
   const totalIOwe     = pendingOwe.reduce((s, f) => s + f.amount - f.amount_returned, 0);
 
   // Salary breakdown for selected month
-  const salary = m.plannedSalary;
-  const debtAmount = m.hasEntry ? m.actualDebtPaid : m.plannedDebt;
-  const rentAmt = m.hasEntry ? m.rent : 0;
-  const foodAmt = m.hasEntry ? m.food : 0;
-  const elecAmt = m.hasEntry ? m.electricity : 0;
-  const mobAmt  = m.hasEntry ? m.mobile : 0;
-  const otherAmt = m.hasEntry ? m.otherExpense : 0;
-  const emiAmt  = m.totalEMIs;
-  const expTotal = rentAmt + foodAmt + elecAmt + mobAmt + otherAmt + emiAmt;
-  const freeAmt = Math.max(0, salary - debtAmount - expTotal);
+  // For non-entered months use estimates so the bar and free amount are realistic
+  const EST_RENT = 1950;
+  const EST_FOOD = 3000;
+  const isEstimate = !m.hasEntry;
 
-  // Bar segments (% of salary)
+  const salary   = m.plannedSalary;
+  const debtAmount = m.hasEntry ? m.actualDebtPaid : m.plannedDebt;
+  const rentAmt  = m.hasEntry ? m.rent        : EST_RENT;
+  const foodAmt  = m.hasEntry ? m.food        : EST_FOOD;
+  const elecAmt  = m.hasEntry ? m.electricity : 0;
+  const mobAmt   = m.hasEntry ? m.mobile      : 0;
+  const otherAmt = m.hasEntry ? m.otherExpense : 0;
+  const emiAmt   = m.totalEMIs;
+  const expTotal = rentAmt + foodAmt + elecAmt + mobAmt + otherAmt + emiAmt;
+  const freeAmt  = Math.max(0, salary - debtAmount - expTotal);
+
+  // Bar segments (% of salary) — must sum to 100
   const debtPct = pct(debtAmount, salary);
   const expPct  = pct(expTotal, salary);
   const freePct = Math.max(0, 100 - debtPct - expPct);
@@ -111,16 +116,16 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
 
         {/* Legend + rows */}
         <div className="space-y-1.5">
-          <BreakRow dot="bg-orange-400" label={`Debt → Dad + Di`} amount={debtAmount} salary={salary}
-            sub={`${Math.round(DEBT_RATIO * 100)}% of salary · Dad ${fmt(m.toDad, true)} / Di ${fmt(m.toDi, true)}`} />
+          <BreakRow dot="bg-orange-400" label="Debt → Dad + Di" amount={debtAmount} salary={salary}
+            sub={`${Math.round(DEBT_RATIO * 100)}% · Dad ${fmt(m.toDad)} / Di ${fmt(m.toDi)}`} />
           {emiAmt > 0 && <BreakRow dot="bg-purple-400" label="Loan EMIs" amount={emiAmt} salary={salary} />}
-          {(rentAmt > 0 || !m.hasEntry) && <BreakRow dot="bg-blue-400" label="Rent" amount={rentAmt || 1950} salary={salary} sub={m.hasEntry ? undefined : 'estimated'} />}
-          {(foodAmt > 0 || !m.hasEntry) && <BreakRow dot="bg-sky-400" label="Food" amount={foodAmt || 3000} salary={salary} sub={m.hasEntry ? undefined : 'estimated'} />}
+          <BreakRow dot="bg-blue-400" label="Rent" amount={rentAmt} salary={salary} sub={isEstimate ? 'est.' : undefined} />
+          <BreakRow dot="bg-sky-400"  label="Food" amount={foodAmt} salary={salary} sub={isEstimate ? 'est.' : undefined} />
           {elecAmt > 0 && <BreakRow dot="bg-yellow-400" label="Electricity" amount={elecAmt} salary={salary} />}
-          {mobAmt > 0 && <BreakRow dot="bg-pink-400" label="Mobile" amount={mobAmt} salary={salary} />}
-          {otherAmt > 0 && <BreakRow dot="bg-slate-400" label="Other" amount={otherAmt} salary={salary} />}
+          {mobAmt  > 0 && <BreakRow dot="bg-pink-400"   label="Mobile"      amount={mobAmt}  salary={salary} />}
+          {otherAmt > 0 && <BreakRow dot="bg-slate-400" label="Other"       amount={otherAmt} salary={salary} />}
           <div className="border-t border-slate-100 pt-1.5">
-            <BreakRow dot="bg-emerald-400" label="Free / Savings" amount={freeAmt} salary={salary} bold />
+            <BreakRow dot="bg-emerald-400" label={isEstimate ? 'Free (est.)' : 'Free / Savings'} amount={freeAmt} salary={salary} bold />
           </div>
         </div>
       </div>
