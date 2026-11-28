@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownLeft, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import MetricCard from './MetricCard';
+import MonthModal from './MonthModal';
 import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL, DEBT_RATIO, EST_RENT, EST_FOOD } from '@/lib/calc';
 import type { ComputedMonth, FriendDue } from '@/lib/calc';
 
@@ -25,6 +26,8 @@ function pct(part: number, total: number) {
 
 export default function DashboardClient({ months, initialMonth, totalPaid, pct: pctProp, friends }: Props) {
   const [current, setCurrent] = useState(initialMonth);
+  const [editMonth, setEditMonth] = useState<ComputedMonth | null>(null);
+  const [showClearBreakdown, setShowClearBreakdown] = useState(false);
   const m = months[current - 1];
   const totalDebt = DAD_TOTAL + DI_TOTAL;
 
@@ -262,15 +265,22 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
       {/* Projected wealth at debt clearance */}
       {clearanceMonth && (() => {
         const upTo = clearanceMonth.monthIndex;
-        const totalMisc    = months.slice(0, upTo).reduce((s, mo) => s + (mo.hasEntry ? mo.otherExpense  : mo.suggestedMisc),    0);
-        const totalEF      = months.slice(0, upTo).reduce((s, mo) => s + (mo.hasEntry ? mo.actualEF      : mo.suggestedEF),      0);
-        const totalSavings = months.slice(0, upTo).reduce((s, mo) => s + (mo.hasEntry ? mo.actualSavings : mo.suggestedSavings), 0);
+        const monthsUpTo = months.slice(0, upTo);
+        const totalMisc    = monthsUpTo.reduce((s, mo) => s + (mo.hasEntry ? mo.otherExpense  : mo.suggestedMisc),    0);
+        const totalEF      = monthsUpTo.reduce((s, mo) => s + (mo.hasEntry ? mo.actualEF      : mo.suggestedEF),      0);
+        const totalSavings = monthsUpTo.reduce((s, mo) => s + (mo.hasEntry ? mo.actualSavings : mo.suggestedSavings), 0);
         return (
           <div className="glass rounded-2xl p-4">
-            <div className="flex items-center justify-between mb-3">
+            <button
+              className="w-full flex items-center justify-between mb-3"
+              onClick={() => setShowClearBreakdown(v => !v)}
+            >
               <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">By Debt Clearance</h3>
-              <span className="text-xs text-emerald-600 font-semibold">{clearanceMonth.monthName}</span>
-            </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-emerald-600 font-semibold">{clearanceMonth.monthName}</span>
+                {showClearBreakdown ? <ChevronUp size={14} className="text-slate-400" /> : <ChevronDown size={14} className="text-slate-400" />}
+              </div>
+            </button>
             <div className="grid grid-cols-3 gap-2">
               <div className="bg-amber-50 rounded-xl p-3 text-center">
                 <div className="text-[10px] text-amber-500 uppercase tracking-widest font-semibold mb-1">Misc</div>
@@ -286,6 +296,43 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
               </div>
             </div>
             <p className="text-[10px] text-slate-400 mt-2 text-center">projected if plan followed · uses actual where entered</p>
+
+            {/* Per-month breakdown — tap any row to edit */}
+            {showClearBreakdown && (
+              <div className="mt-3 border-t border-slate-100 pt-3 space-y-1">
+                <div className="grid grid-cols-4 gap-1 text-[10px] text-slate-400 uppercase tracking-widest font-semibold pb-1">
+                  <span>Month</span>
+                  <span className="text-right text-amber-500">Misc</span>
+                  <span className="text-right text-blue-500">EF</span>
+                  <span className="text-right text-emerald-500">Savings</span>
+                </div>
+                {monthsUpTo.map(mo => {
+                  const misc = mo.hasEntry ? mo.otherExpense : mo.suggestedMisc;
+                  const ef   = mo.hasEntry ? mo.actualEF     : mo.suggestedEF;
+                  const sav  = mo.hasEntry ? mo.actualSavings : mo.suggestedSavings;
+                  return (
+                    <button
+                      key={mo.monthIndex}
+                      onClick={() => setEditMonth(mo)}
+                      className="w-full grid grid-cols-4 gap-1 py-1.5 px-2 rounded-xl hover:bg-slate-50 active:bg-slate-100 text-left transition-colors"
+                    >
+                      <div className="flex items-center gap-1">
+                        <span className={`text-xs font-semibold ${mo.hasEntry ? 'text-slate-800' : 'text-slate-400'}`}>
+                          {mo.monthName.slice(0, 3)}
+                        </span>
+                        {mo.hasEntry && <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />}
+                      </div>
+                      <span className={`text-xs text-right ${mo.hasEntry ? 'font-bold text-amber-700' : 'text-slate-400'}`}>{fmt(misc)}</span>
+                      <span className={`text-xs text-right ${mo.hasEntry ? 'font-bold text-blue-700' : 'text-slate-400'}`}>{fmt(ef)}</span>
+                      <div className="flex items-center justify-end gap-1">
+                        <span className={`text-xs ${mo.hasEntry ? 'font-bold text-emerald-700' : 'text-slate-400'}`}>{fmt(sav)}</span>
+                        <Pencil size={9} className="text-slate-300 shrink-0" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         );
       })()}
@@ -354,6 +401,13 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
       )}
 
       <div className="h-2" />
+
+      {editMonth && (
+        <MonthModal
+          month={editMonth}
+          onClose={() => setEditMonth(null)}
+        />
+      )}
     </div>
   );
 }
