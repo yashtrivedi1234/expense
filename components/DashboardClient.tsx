@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownLeft, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import MetricCard from './MetricCard';
 import MonthModal from './MonthModal';
+import FriendModal from './FriendModal';
 import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL, DEBT_RATIO, EST_RENT, EST_FOOD } from '@/lib/calc';
 import type { ComputedMonth, FriendDue } from '@/lib/calc';
 
@@ -28,6 +29,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
   const [current, setCurrent] = useState(initialMonth);
   const [editMonth, setEditMonth] = useState<ComputedMonth | null>(null);
   const [showClearBreakdown, setShowClearBreakdown] = useState(false);
+  const [friendModal, setFriendModal] = useState<{ mode: 'add' } | { mode: 'edit'; due: FriendDue } | null>(null);
   const m = months[current - 1];
   const totalDebt = DAD_TOTAL + DI_TOTAL;
 
@@ -338,6 +340,14 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
       })()}
 
       {/* Friend money summary */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Money Log</h2>
+        <button
+          onClick={() => setFriendModal({ mode: 'add' })}
+          className="text-xs font-bold text-blue-600 glass px-3 py-1.5 rounded-xl">
+          + Add
+        </button>
+      </div>
       {(totalOwedToMe > 0 || totalIOwe > 0) && (
         <div className="grid grid-cols-2 gap-2.5">
           {totalOwedToMe > 0 && (
@@ -361,16 +371,18 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
         </div>
       )}
 
-      {/* Friend transaction log — only show unsettled entries */}
+      {/* Friend transaction log */}
       {friends.filter(f => f.amount - f.amount_returned > 0).length > 0 && (
         <div className="glass rounded-2xl p-4">
-          <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-3">Money Log</h3>
-          <div className="space-y-3">
+          <div className="space-y-1">
             {friends.filter(f => f.amount - f.amount_returned > 0).map(f => {
               const pending = f.amount - f.amount_returned;
               const isGave = f.type === 'gave';
               return (
-                <div key={f.id} className="flex items-start gap-3">
+                <button
+                  key={f.id}
+                  onClick={() => setFriendModal({ mode: 'edit', due: f })}
+                  className="w-full flex items-start gap-3 py-2 px-1 rounded-xl hover:bg-slate-50 active:bg-slate-100 transition-colors text-left">
                   <div className={`mt-0.5 rounded-full p-1 shrink-0 ${isGave ? 'bg-blue-50 text-blue-500' : 'bg-red-50 text-red-500'}`}>
                     {isGave ? <ArrowUpRight size={12} /> : <ArrowDownLeft size={12} />}
                   </div>
@@ -384,16 +396,13 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
                     {f.reason && <div className="text-xs text-slate-600 mt-0.5 truncate">{f.reason}</div>}
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className="text-[10px] text-slate-400">{fmtDate(f.transaction_date)}</span>
-                      {pending > 0 ? (
-                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isGave ? 'bg-blue-50 text-blue-600' : 'bg-red-50 text-red-600'}`}>
-                          {fmt(pending)} pending
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">Settled</span>
-                      )}
+                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isGave ? 'bg-blue-50 text-blue-600' : 'bg-red-50 text-red-600'}`}>
+                        {fmt(pending)} pending
+                      </span>
+                      <span className="text-[10px] text-slate-300 ml-auto">tap to settle →</span>
                     </div>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -407,6 +416,12 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
           month={editMonth}
           onClose={() => setEditMonth(null)}
         />
+      )}
+
+      {friendModal && (
+        friendModal.mode === 'add'
+          ? <FriendModal mode="add" onClose={() => setFriendModal(null)} />
+          : <FriendModal mode="edit" due={friendModal.due} onClose={() => setFriendModal(null)} />
       )}
     </div>
   );
