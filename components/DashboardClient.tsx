@@ -262,6 +262,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
       {/* Projected wealth at debt clearance */}
       {clearanceMonth && (() => {
         const upTo = clearanceMonth.monthIndex;
+        const totalMisc    = months.slice(0, upTo).reduce((s, mo) => s + (mo.hasEntry ? mo.otherExpense  : mo.suggestedMisc),    0);
         const totalEF      = months.slice(0, upTo).reduce((s, mo) => s + (mo.hasEntry ? mo.actualEF      : mo.suggestedEF),      0);
         const totalSavings = months.slice(0, upTo).reduce((s, mo) => s + (mo.hasEntry ? mo.actualSavings : mo.suggestedSavings), 0);
         return (
@@ -270,14 +271,18 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
               <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">By Debt Clearance</h3>
               <span className="text-xs text-emerald-600 font-semibold">{clearanceMonth.monthName}</span>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2">
+              <div className="bg-amber-50 rounded-xl p-3 text-center">
+                <div className="text-[10px] text-amber-500 uppercase tracking-widest font-semibold mb-1">Misc</div>
+                <div className="text-sm font-bold text-amber-700">{fmt(totalMisc)}</div>
+              </div>
               <div className="bg-blue-50 rounded-xl p-3 text-center">
-                <div className="text-[10px] text-blue-500 uppercase tracking-widest font-semibold mb-1">Emergency Fund</div>
-                <div className="text-base font-bold text-blue-700">{fmt(totalEF)}</div>
+                <div className="text-[10px] text-blue-500 uppercase tracking-widest font-semibold mb-1">Emerg. Fund</div>
+                <div className="text-sm font-bold text-blue-700">{fmt(totalEF)}</div>
               </div>
               <div className="bg-emerald-50 rounded-xl p-3 text-center">
                 <div className="text-[10px] text-emerald-500 uppercase tracking-widest font-semibold mb-1">Savings</div>
-                <div className="text-base font-bold text-emerald-700">{fmt(totalSavings)}</div>
+                <div className="text-sm font-bold text-emerald-700">{fmt(totalSavings)}</div>
               </div>
             </div>
             <p className="text-[10px] text-slate-400 mt-2 text-center">projected if plan followed · uses actual where entered</p>
