@@ -72,4 +72,25 @@ export async function initDB() {
     // migrate old default if still set to 55000
     await sql`UPDATE salary_tiers SET monthly_salary = 16000, notes = 'Current salary' WHERE monthly_salary = 55000 AND from_month_index = 1`;
   }
+
+  // Seed app loans if none exist yet
+  // Month 2=Dec-26, 3=Jan-27, 4=Feb-27, 5=Mar-27, 6=Apr-27, 7=May-27
+  const existingLoans = await sql`SELECT COUNT(*)::int AS count FROM loans`;
+  if (existingLoans[0].count === 0) {
+    // True Balance: ₹433 × 5 (Dec-26 → Apr-27)
+    await sql`INSERT INTO loans (name, lender, principal, annual_rate, tenure_months, start_month_index, fixed_emi)
+              VALUES ('True Balance', 'True Balance App', 2165, 0, 5, 2, 433)`;
+    // True Balance last EMI: ₹427 (May-27)
+    await sql`INSERT INTO loans (name, lender, principal, annual_rate, tenure_months, start_month_index, fixed_emi)
+              VALUES ('True Balance (last)', 'True Balance App', 427, 0, 1, 7, 427)`;
+    // Branch: ₹280 × 6 (Dec-26 → May-27)
+    await sql`INSERT INTO loans (name, lender, principal, annual_rate, tenure_months, start_month_index, fixed_emi)
+              VALUES ('Branch', 'Branch App', 1680, 0, 6, 2, 280)`;
+    // mPocket first EMI: ₹1718 (Dec-26)
+    await sql`INSERT INTO loans (name, lender, principal, annual_rate, tenure_months, start_month_index, fixed_emi)
+              VALUES ('mPocket (Dec)', 'mPocket App', 1718, 0, 1, 2, 1718)`;
+    // mPocket: ₹480 × 5 (Jan-27 → May-27)
+    await sql`INSERT INTO loans (name, lender, principal, annual_rate, tenure_months, start_month_index, fixed_emi)
+              VALUES ('mPocket', 'mPocket App', 2400, 0, 5, 3, 480)`;
+  }
 }
