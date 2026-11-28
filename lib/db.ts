@@ -73,14 +73,18 @@ export async function initDB() {
     await sql`UPDATE salary_tiers SET monthly_salary = 16000, notes = 'Current salary' WHERE monthly_salary = 55000 AND from_month_index = 1`;
   }
 
+  // migrate: fix mPocket typo → mPokket
+  await sql`UPDATE loans SET name = 'mPokket (Dec)', lender = 'mPokket App' WHERE name = 'mPocket (Dec)'`;
+  await sql`UPDATE loans SET name = 'mPokket',       lender = 'mPokket App' WHERE name = 'mPocket'`;
+
   // Seed app loans by name — INSERT each one only if not already present
   // Month 2=Dec-26, 3=Jan-27, 4=Feb-27, 5=Mar-27, 6=Apr-27, 7=May-27
   const loanSeeds = [
     { name: 'True Balance',        lender: 'True Balance App', principal: 2165, annual_rate: 0, tenure_months: 5, start_month_index: 2, fixed_emi: 433  },
     { name: 'True Balance (last)', lender: 'True Balance App', principal: 427,  annual_rate: 0, tenure_months: 1, start_month_index: 7, fixed_emi: 427  },
     { name: 'Branch',              lender: 'Branch App',       principal: 1680, annual_rate: 0, tenure_months: 6, start_month_index: 2, fixed_emi: 280  },
-    { name: 'mPocket (Dec)',       lender: 'mPocket App',      principal: 1718, annual_rate: 0, tenure_months: 1, start_month_index: 2, fixed_emi: 1718 },
-    { name: 'mPocket',             lender: 'mPocket App',      principal: 2400, annual_rate: 0, tenure_months: 5, start_month_index: 3, fixed_emi: 480  },
+    { name: 'mPokket (Dec)',        lender: 'mPokket App',      principal: 1718, annual_rate: 0, tenure_months: 1, start_month_index: 2, fixed_emi: 1718 },
+    { name: 'mPokket',             lender: 'mPokket App',      principal: 2400, annual_rate: 0, tenure_months: 5, start_month_index: 3, fixed_emi: 480  },
   ];
   for (const l of loanSeeds) {
     await sql`INSERT INTO loans (name, lender, principal, annual_rate, tenure_months, start_month_index, fixed_emi)
