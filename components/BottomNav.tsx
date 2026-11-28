@@ -13,13 +13,13 @@ const tabs = [
 export default function BottomNav() {
   const path = usePathname();
   return (
-    <nav className="fixed bottom-0 inset-x-0 glass-strong border-t border-white/10 flex justify-around items-end pb-safe z-50"
+    <nav className="fixed bottom-0 inset-x-0 glass-strong border-t border-slate-200 flex justify-around items-end z-50"
       style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)' }}>
       {tabs.map(({ href, icon: Icon, label }) => {
         const active = path === href;
         return (
           <Link key={href} href={href}
-            className={`flex flex-col items-center gap-0.5 px-5 py-2.5 rounded-xl transition-colors min-w-[64px] ${active ? 'text-blue-400' : 'text-slate-500'}`}>
+            className={`flex flex-col items-center gap-0.5 px-5 py-2.5 rounded-xl transition-colors min-w-[64px] ${active ? 'text-blue-600' : 'text-slate-400'}`}>
             <Icon size={22} strokeWidth={active ? 2.5 : 1.8} />
             <span className="text-[10px] font-semibold tracking-wide">{label}</span>
           </Link>

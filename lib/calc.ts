@@ -1,4 +1,4 @@
-export const DAD_TOTAL = 69190;
+export const DAD_TOTAL = 59190;
 export const DI_TOTAL = 155026;
 export const MONTHS = 18;
 

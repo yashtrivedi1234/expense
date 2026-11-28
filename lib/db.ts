@@ -52,6 +52,9 @@ export async function initDB() {
 
   const existing = await sql`SELECT COUNT(*)::int AS count FROM salary_tiers`;
   if (existing[0].count === 0) {
-    await sql`INSERT INTO salary_tiers (from_month_index, monthly_salary, notes) VALUES (1, 55000, 'Starting salary')`;
+    await sql`INSERT INTO salary_tiers (from_month_index, monthly_salary, notes) VALUES (1, 16000, 'Current salary')`;
+  } else {
+    // migrate old default if still set to 55000
+    await sql`UPDATE salary_tiers SET monthly_salary = 16000, notes = 'Current salary' WHERE monthly_salary = 55000 AND from_month_index = 1`;
   }
 }

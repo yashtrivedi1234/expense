@@ -39,13 +39,13 @@ export default function ConfigClient({ tiers, loans }: { tiers: SalaryTier[]; lo
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-bold pt-1">Configuration</h1>
+      <h1 className="text-xl font-bold text-slate-900 pt-1">Configuration</h1>
 
       {/* Salary Tiers */}
       <section>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-widest">Salary Tiers</h2>
-          <button onClick={() => setAddingTier(true)} className="flex items-center gap-1 text-xs text-blue-400 font-semibold">
+          <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Salary Tiers</h2>
+          <button onClick={() => setAddingTier(true)} className="flex items-center gap-1 text-xs text-blue-600 font-semibold">
             <Plus size={14} /> Add
           </button>
         </div>
@@ -53,10 +53,10 @@ export default function ConfigClient({ tiers, loans }: { tiers: SalaryTier[]; lo
           {tiers.map(t => (
             <div key={t.id} className="glass rounded-2xl p-4 flex items-center justify-between">
               <div>
-                <div className="font-bold text-sm text-blue-400">{fmt(t.monthly_salary)}</div>
-                <div className="text-xs text-slate-400">From {MONTH_NAMES[t.from_month_index - 1]}{t.notes ? ` · ${t.notes}` : ''}</div>
+                <div className="font-bold text-sm text-blue-600">{fmt(t.monthly_salary)}</div>
+                <div className="text-xs text-slate-500">From {MONTH_NAMES[t.from_month_index - 1]}{t.notes ? ` · ${t.notes}` : ''}</div>
               </div>
-              <button onClick={() => deleteTier(t.id)} className="text-red-400/60 hover:text-red-400 p-2">
+              <button onClick={() => deleteTier(t.id)} className="text-red-400 hover:text-red-600 p-2">
                 <Trash2 size={16} />
               </button>
             </div>
@@ -66,20 +66,20 @@ export default function ConfigClient({ tiers, loans }: { tiers: SalaryTier[]; lo
           <div className="glass rounded-2xl p-4 mt-2 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">From Month</label>
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">From Month</label>
                 <select value={newTier.from_month_index} onChange={e => setNewTier(t => ({ ...t, from_month_index: parseInt(e.target.value) }))}>
                   {MONTH_NAMES.map((n, i) => <option key={i} value={i + 1}>{n}</option>)}
                 </select>
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">Monthly Salary</label>
-                <input type="number" value={newTier.monthly_salary || ''} onChange={e => setNewTier(t => ({ ...t, monthly_salary: parseInt(e.target.value) || 0 }))} placeholder="55000" />
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Monthly Salary</label>
+                <input type="number" value={newTier.monthly_salary || ''} onChange={e => setNewTier(t => ({ ...t, monthly_salary: parseInt(e.target.value) || 0 }))} placeholder="16000" />
               </div>
             </div>
             <input type="text" value={newTier.notes} onChange={e => setNewTier(t => ({ ...t, notes: e.target.value }))} placeholder="Notes (optional)" />
             <div className="flex gap-2">
-              <button onClick={saveTier} className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold">Save</button>
-              <button onClick={() => setAddingTier(false)} className="px-4 py-2.5 rounded-xl glass text-sm text-slate-400">Cancel</button>
+              <button onClick={saveTier} className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold">Save</button>
+              <button onClick={() => setAddingTier(false)} className="px-4 py-2.5 rounded-xl glass text-sm text-slate-600 border border-slate-200">Cancel</button>
             </div>
           </div>
         )}
@@ -88,8 +88,8 @@ export default function ConfigClient({ tiers, loans }: { tiers: SalaryTier[]; lo
       {/* Loans */}
       <section>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-widest">Loans / EMIs</h2>
-          <button onClick={() => setAddingLoan(true)} className="flex items-center gap-1 text-xs text-blue-400 font-semibold">
+          <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Loans / EMIs</h2>
+          <button onClick={() => setAddingLoan(true)} className="flex items-center gap-1 text-xs text-blue-600 font-semibold">
             <Plus size={14} /> Add
           </button>
         </div>
@@ -99,61 +99,60 @@ export default function ConfigClient({ tiers, loans }: { tiers: SalaryTier[]; lo
             return (
               <div key={l.id} className="glass rounded-2xl p-4 flex items-center justify-between">
                 <div>
-                  <div className="font-bold text-sm">{l.name}</div>
-                  <div className="text-xs text-slate-400">
-                    {fmt(l.principal)} · {l.tenure_months}m · {l.annual_rate}%
-                    {l.lender ? ` · ${l.lender}` : ''}
+                  <div className="font-bold text-sm text-slate-900">{l.name}</div>
+                  <div className="text-xs text-slate-500">
+                    {fmt(l.principal)} · {l.tenure_months}m · {l.annual_rate}%{l.lender ? ` · ${l.lender}` : ''}
                   </div>
-                  <div className="text-xs text-orange-400 font-semibold mt-0.5">EMI: {fmt(emi)} · From {MONTH_NAMES[l.start_month_index - 1]}</div>
+                  <div className="text-xs text-orange-600 font-semibold mt-0.5">EMI: {fmt(emi)} · From {MONTH_NAMES[l.start_month_index - 1]}</div>
                 </div>
-                <button onClick={() => deleteLoan(l.id)} className="text-red-400/60 hover:text-red-400 p-2">
+                <button onClick={() => deleteLoan(l.id)} className="text-red-400 hover:text-red-600 p-2">
                   <Trash2 size={16} />
                 </button>
               </div>
             );
           })}
           {loans.length === 0 && !addingLoan && (
-            <p className="text-sm text-slate-500 text-center py-4">No loans added yet</p>
+            <p className="text-sm text-slate-400 text-center py-4">No loans added yet</p>
           )}
         </div>
         {addingLoan && (
           <div className="glass rounded-2xl p-4 mt-2 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">Loan Name</label>
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Loan Name</label>
                 <input type="text" value={newLoan.name} onChange={e => setNewLoan(l => ({ ...l, name: e.target.value }))} placeholder="Car Loan" />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">Lender</label>
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Lender</label>
                 <input type="text" value={newLoan.lender} onChange={e => setNewLoan(l => ({ ...l, lender: e.target.value }))} placeholder="HDFC" />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">Principal (₹)</label>
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Principal (₹)</label>
                 <input type="number" value={newLoan.principal || ''} onChange={e => setNewLoan(l => ({ ...l, principal: parseInt(e.target.value) || 0 }))} placeholder="100000" />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">Annual Rate %</label>
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Annual Rate %</label>
                 <input type="number" value={newLoan.annual_rate || ''} onChange={e => setNewLoan(l => ({ ...l, annual_rate: parseFloat(e.target.value) || 0 }))} placeholder="12" />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">Tenure (months)</label>
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Tenure (months)</label>
                 <input type="number" value={newLoan.tenure_months || ''} onChange={e => setNewLoan(l => ({ ...l, tenure_months: parseInt(e.target.value) || 12 }))} placeholder="12" />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 uppercase tracking-wide mb-1 block">Start Month</label>
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Start Month</label>
                 <select value={newLoan.start_month_index} onChange={e => setNewLoan(l => ({ ...l, start_month_index: parseInt(e.target.value) }))}>
                   {MONTH_NAMES.map((n, i) => <option key={i} value={i + 1}>{n}</option>)}
                 </select>
               </div>
             </div>
             {newLoan.principal > 0 && (
-              <p className="text-xs text-orange-400 font-semibold">
+              <p className="text-xs text-orange-600 font-semibold">
                 EMI: {fmt(calcEMI(newLoan.principal, newLoan.annual_rate, newLoan.tenure_months))} / month
               </p>
             )}
             <div className="flex gap-2">
-              <button onClick={saveLoan} className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold">Save Loan</button>
-              <button onClick={() => setAddingLoan(false)} className="px-4 py-2.5 rounded-xl glass text-sm text-slate-400">Cancel</button>
+              <button onClick={saveLoan} className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold">Save Loan</button>
+              <button onClick={() => setAddingLoan(false)} className="px-4 py-2.5 rounded-xl glass text-sm text-slate-600 border border-slate-200">Cancel</button>
             </div>
           </div>
         )}
