@@ -1,11 +1,17 @@
-export const DAD_TOTAL = 59190;
+export const DAD_BASE_TOTAL = 59190;
+export const MOBILE_RECHARGE_BORROWED_FROM_DAD = 3999;
+export const MOBILE_RECHARGE_BORROW_MONTH_INDEX = 2; // Dec-26, borrowed on Dec 15
+export const DAD_TOTAL = DAD_BASE_TOTAL + MOBILE_RECHARGE_BORROWED_FROM_DAD;
+export const ELECTRICITY_RATE_PER_UNIT = 8;
+export const DEFERRED_RENT_ELECTRICITY_MONTH_INDEX = 2; // Nov-26 due moved to Dec 10
 export const DI_TOTAL = 155026;
 export const MONTHS = 30;
 // 75% of monthly salary goes toward debt repayment (ceiling, not floor)
 export const DEBT_RATIO = 0.75;
-// Typical fixed monthly expenses used for future-month projections
+// Rent and food are paid in the month before they apply.
 export const EST_RENT = 1950;
 export const EST_FOOD = 3000;
+export const DEFERRED_RENT_ESTIMATE = EST_RENT;
 // Minimum we always keep after debt+basics for misc/EF/savings
 export const MIN_BUFFER = 2000;
 
@@ -28,10 +34,14 @@ export interface MonthEntry {
   month_index: number;
   other_income: number;
   actual_debt_paid: number;
-  rent: number;
-  food: number;
-  electricity: number;
-  mobile: number;
+  rent: number; // paid this month for the following month
+  deferred_rent: number | null;
+  food: number; // paid this month for the following month
+  electricity: number; // paid with rent in this cash month
+  electricity_units: number | null;
+  deferred_electricity: number;
+  deferred_electricity_units: number | null;
+  mobile: number; // cash-funded recharge; Dad-funded recharge is tracked as Dad debt
   other_expense: number;
   actual_ef: number;
   actual_savings: number;
@@ -69,13 +79,20 @@ export interface LoanEMI {
 export interface ComputedMonth {
   monthIndex: number;
   monthName: string;
+  dadTotal: number;
+  salaryMonthName: string | null;
+  expenseMonthName: string;
   plannedSalary: number;
   plannedDebt: number;
   otherIncome: number;
   actualDebtPaid: number;
   rent: number;
+  deferredRent: number;
   food: number;
   electricity: number;
+  electricityUnits: number | null;
+  deferredElectricity: number;
+  deferredElectricityUnits: number | null;
   mobile: number;
   otherExpense: number;
   actualEF: number;
@@ -149,7 +166,6 @@ export function computeAllMonths(
 ): ComputedMonth[] {
   const entryMap = new Map(entries.map(e => [e.month_index!, e]));
   const result: ComputedMonth[] = [];
-  const totalDebt = DAD_TOTAL + DI_TOTAL;
 
   // actualDad/DiPaid = running total of REAL payments (from monthly entries)
   // projDad/DiPaid   = projection from last actual state + planned future payments
@@ -163,30 +179,39 @@ export function computeAllMonths(
   for (let i = 1; i <= MONTHS; i++) {
     const entry = entryMap.get(i);
     const hasEntry = !!entry;
-    const plannedSalary = salaryForMonth(i, tiers);
+    const dadTotal = DAD_BASE_TOTAL + (i >= MOBILE_RECHARGE_BORROW_MONTH_INDEX ? MOBILE_RECHARGE_BORROWED_FROM_DAD : 0);
+    // Salary earned in one month arrives on the 15th of the following month.
+    const salaryMonthIndex = i - 1;
+    const plannedSalary = salaryForMonth(salaryMonthIndex, tiers);
 
     const loanEMIs: LoanEMI[] = loans
       .filter(l => i >= l.start_month_index && i < l.start_month_index + l.tenure_months)
       .map(l => ({ loanId: l.id, loanName: l.name, emi: l.fixed_emi ?? calcEMI(l.principal, l.annual_rate, l.tenure_months) }));
     const totalEMIs = loanEMIs.reduce((s, l) => s + l.emi, 0);
 
-    // Planned debt: 75% of salary BUT capped to always leave MIN_BUFFER after basics
-    // This ensures misc/EF/savings are always possible even at low salary
-    const projRemaining  = Math.max(0, totalDebt - projDadPaid - projDiPaid);
+    // Rent and food paid this month cover the following calendar month.
+    // December also carries the Nov 26 rent payment that moves to Dec 10.
+    // Planned debt is capped to leave MIN_BUFFER after these basics and EMIs.
+    const projRemaining  = Math.max(0, dadTotal - projDadPaid) + Math.max(0, DI_TOTAL - projDiPaid);
     const debtCeiling    = Math.floor(plannedSalary * DEBT_RATIO);
-    const affordableDebt = Math.max(0, plannedSalary - EST_RENT - EST_FOOD - totalEMIs - MIN_BUFFER);
+    const deferredRentEstimate = i === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX ? DEFERRED_RENT_ESTIMATE : 0;
+    const affordableDebt = Math.max(0, plannedSalary - EST_RENT - EST_FOOD - deferredRentEstimate - totalEMIs - MIN_BUFFER);
     const plannedDebt    = Math.min(projRemaining, Math.min(debtCeiling, affordableDebt));
 
     // Pre-compute projected split (used for future months and suggested allocation)
-    const pDadRem = Math.max(0, DAD_TOTAL - projDadPaid);
+    const pDadRem = Math.max(0, dadTotal - projDadPaid);
     const pDiRem  = Math.max(0, DI_TOTAL  - projDiPaid);
     const { toDad: projToDad, toDi: projToDi } = splitDebt(plannedDebt, pDadRem, pDiRem);
 
     const otherIncome    = entry?.other_income    ?? 0;
     const actualDebtPaid = entry?.actual_debt_paid ?? 0;
     const rent           = entry?.rent             ?? 0;
+    const deferredRent   = entry?.deferred_rent    ?? deferredRentEstimate;
     const food           = entry?.food             ?? 0;
     const electricity    = entry?.electricity      ?? 0;
+    const electricityUnits = entry?.electricity_units ?? null;
+    const deferredElectricity = entry?.deferred_electricity ?? 0;
+    const deferredElectricityUnits = entry?.deferred_electricity_units ?? null;
     const mobile         = entry?.mobile           ?? 0;
     const otherExpense   = entry?.other_expense    ?? 0;
     const actualEF       = entry?.actual_ef        ?? 0;
@@ -197,7 +222,7 @@ export function computeAllMonths(
 
     if (hasEntry) {
       // Use what was actually paid this month
-      const aDadRem = Math.max(0, DAD_TOTAL - actualDadPaid);
+      const aDadRem = Math.max(0, dadTotal - actualDadPaid);
       const aDiRem  = Math.max(0, DI_TOTAL  - actualDiPaid);
       const split   = splitDebt(actualDebtPaid, aDadRem, aDiRem);
       toDad = split.toDad;
@@ -218,14 +243,16 @@ export function computeAllMonths(
     // Projected months: show balance at START of month (before projected payment) so month 1 shows full debt
     const dadBase    = hasEntry ? actualDadPaid : projDadPaid - projToDad;
     const diBase     = hasEntry ? actualDiPaid  : projDiPaid  - projToDi;
-    const dadBalance = Math.max(0, DAD_TOTAL - dadBase);
+    const dadBalance = Math.max(0, dadTotal - dadBase);
     const diBalance  = Math.max(0, DI_TOTAL  - diBase);
 
     const totalIncome    = plannedSalary + otherIncome;
-    const totalExpenses  = rent + food + electricity + mobile + otherExpense;
+    // Expenses are grouped by cash month; rent and food cover the following month.
+    const totalExpenses  = rent + (hasEntry ? deferredRent : 0) + food + electricity +
+      (hasEntry ? deferredElectricity : 0) + mobile + otherExpense;
     // Net = salary − debt − EMIs − expenses (+ estimated rent/food for projected months)
     const debtForNet     = hasEntry ? actualDebtPaid : plannedDebt;
-    const estBasics      = hasEntry ? 0 : EST_RENT + EST_FOOD;
+    const estBasics      = hasEntry ? 0 : EST_RENT + EST_FOOD + deferredRentEstimate;
     const netAvailable   = totalIncome - debtForNet - totalEMIs - totalExpenses - estBasics;
     // plannedDebt is already sustainable — same value used for suggestions
     const suggestedDebt = plannedDebt;
@@ -240,9 +267,12 @@ export function computeAllMonths(
     const unallocated      = netAvailable - actualEF - actualSavings;
 
     result.push({
-      monthIndex: i, monthName: MONTH_NAMES[i - 1],
+      monthIndex: i, monthName: MONTH_NAMES[i - 1], dadTotal,
+      salaryMonthName: salaryMonthIndex > 0 ? MONTH_NAMES[salaryMonthIndex - 1] : null,
+      expenseMonthName: MONTH_NAMES[i] ?? 'next month',
       plannedSalary, plannedDebt, otherIncome, actualDebtPaid,
-      rent, food, electricity, mobile, otherExpense,
+      rent, deferredRent, food, electricity, electricityUnits,
+      deferredElectricity, deferredElectricityUnits, mobile, otherExpense,
       actualEF, actualSavings, totalIncome,
       toDad, toDi, dadBalance, diBalance,
       totalDebtBalance: dadBalance + diBalance,

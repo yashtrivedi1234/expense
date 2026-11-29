@@ -58,7 +58,7 @@ export default function ConfigClient({ tiers, loans }: { tiers: SalaryTier[]; lo
             <div key={t.id} className="glass rounded-2xl p-4 flex items-center justify-between">
               <div>
                 <div className="font-bold text-sm text-blue-600">{fmt(t.monthly_salary)}</div>
-                <div className="text-xs text-slate-500">From {MONTH_NAMES[t.from_month_index - 1]}{t.notes ? ` · ${t.notes}` : ''}</div>
+                <div className="text-xs text-slate-500">Earned from {MONTH_NAMES[t.from_month_index - 1]} · paid on 15th next month{t.notes ? ` · ${t.notes}` : ''}</div>
               </div>
               <button onClick={() => deleteTier(t.id)} className="text-red-400 hover:text-red-600 p-2">
                 <Trash2 size={16} />
@@ -70,7 +70,7 @@ export default function ConfigClient({ tiers, loans }: { tiers: SalaryTier[]; lo
           <div className="glass rounded-2xl p-4 mt-2 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">From Month</label>
+                <label className="text-[11px] text-slate-500 uppercase tracking-wide mb-1 block">Salary Earned From</label>
                 <select value={newTier.from_month_index} onChange={e => setNewTier(t => ({ ...t, from_month_index: parseInt(e.target.value) }))}>
                   {MONTH_NAMES.map((n, i) => <option key={i} value={i + 1}>{n}</option>)}
                 </select>

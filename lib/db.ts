@@ -18,8 +18,12 @@ export async function initDB() {
       other_income INT DEFAULT 0,
       actual_debt_paid INT DEFAULT 0,
       rent INT DEFAULT 0,
+      deferred_rent INT DEFAULT NULL,
       food INT DEFAULT 0,
       electricity INT DEFAULT 0,
+      electricity_units INT DEFAULT NULL,
+      deferred_electricity INT DEFAULT 0,
+      deferred_electricity_units INT DEFAULT NULL,
       mobile INT DEFAULT 0,
       other_expense INT DEFAULT 0,
       actual_ef INT DEFAULT 0,
@@ -59,6 +63,10 @@ export async function initDB() {
   await sql`ALTER TABLE friends_dues ADD COLUMN IF NOT EXISTS transaction_date DATE DEFAULT CURRENT_DATE`;
   // add notes to monthly_entries for expense descriptions
   await sql`ALTER TABLE monthly_entries ADD COLUMN IF NOT EXISTS other_expense_notes TEXT DEFAULT ''`;
+  await sql`ALTER TABLE monthly_entries ADD COLUMN IF NOT EXISTS deferred_rent INT DEFAULT NULL`;
+  await sql`ALTER TABLE monthly_entries ADD COLUMN IF NOT EXISTS electricity_units INT DEFAULT NULL`;
+  await sql`ALTER TABLE monthly_entries ADD COLUMN IF NOT EXISTS deferred_electricity INT DEFAULT 0`;
+  await sql`ALTER TABLE monthly_entries ADD COLUMN IF NOT EXISTS deferred_electricity_units INT DEFAULT NULL`;
 
   // migrate: extend CHECK constraints from 18 → 30 months (atomic DO blocks prevent race on concurrent cold starts)
   await sql`DO $$ BEGIN ALTER TABLE salary_tiers    DROP CONSTRAINT IF EXISTS salary_tiers_from_month_index_check;    ALTER TABLE salary_tiers    ADD CONSTRAINT salary_tiers_from_month_index_check    CHECK (from_month_index BETWEEN 1 AND 30);    EXCEPTION WHEN duplicate_object THEN NULL; END $$`;
@@ -72,6 +80,18 @@ export async function initDB() {
     // migrate old default if still set to 55000
     await sql`UPDATE salary_tiers SET monthly_salary = 16000, notes = 'Current salary' WHERE monthly_salary = 55000 AND from_month_index = 1`;
   }
+
+  // Preserve the current salary as the forward estimate, then record Nov-26's
+  // actual take-home separately; it is received on Dec 15.
+  await sql`INSERT INTO salary_tiers (from_month_index, monthly_salary, notes)
+    SELECT 2, monthly_salary, 'Current salary estimate from Dec-26'
+    FROM salary_tiers
+    WHERE from_month_index = 1 AND notes = 'Current salary'
+      AND NOT EXISTS (SELECT 1 FROM salary_tiers WHERE from_month_index = 2)
+    LIMIT 1`;
+  await sql`UPDATE salary_tiers
+    SET monthly_salary = 15466, notes = 'Actual salary received 15 Dec-26'
+    WHERE from_month_index = 1 AND notes = 'Current salary'`;
 
   // Clean up any duplicate/renamed seeded loans first, then add unique constraint
   await sql`DELETE FROM loans WHERE name IN (

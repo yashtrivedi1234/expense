@@ -20,7 +20,7 @@ export default function FriendModal(props: Props) {
   const [reason, setReason] = useState(due?.reason ?? '');
   const [date, setDate]   = useState(
     due?.transaction_date
-      ? due.transaction_date.slice(0, 10)
+      ? new Date(due.transaction_date).toISOString().slice(0, 10)
       : new Date().toISOString().slice(0, 10)
   );
   const [returned, setReturned] = useState(due?.amount_returned ?? 0);

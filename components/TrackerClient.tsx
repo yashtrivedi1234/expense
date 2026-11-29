@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { CheckCircle, Circle, Edit3 } from 'lucide-react';
 import MonthModal from './MonthModal';
-import { fmt } from '@/lib/calc';
+import { fmt, EST_RENT, DEFERRED_RENT_ELECTRICITY_MONTH_INDEX } from '@/lib/calc';
 import type { ComputedMonth } from '@/lib/calc';
 
 export default function TrackerClient({ months }: { months: ComputedMonth[] }) {
@@ -30,13 +30,13 @@ export default function TrackerClient({ months }: { months: ComputedMonth[] }) {
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
               {m.hasEntry
-                ? `Paid: ${fmt(m.actualDebtPaid)} · Expenses: ${fmt(m.totalExpenses)}`
-                : `Planned: ${fmt(m.plannedDebt)} · Salary: ${fmt(m.plannedSalary)}`}
+                ? `Debt: ${fmt(m.actualDebtPaid)} · Expenses: ${fmt(m.totalExpenses)}${m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX ? ` · Room rent: ${fmt(m.rent + m.deferredRent)}` : ''}`
+                : `Planned: ${fmt(m.plannedDebt)} · Salary: ${fmt(m.plannedSalary)}${m.salaryMonthName ? ` (${m.salaryMonthName})` : ''}${m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX ? ` · Room rent: ${fmt(EST_RENT + m.deferredRent)}` : ''}`}
             </div>
           </div>
           <div className="text-right">
             <div className={`text-sm font-bold ${m.hasEntry ? (m.unallocated >= 0 ? 'text-emerald-600' : 'text-red-600') : 'text-slate-400'}`}>
-              {m.hasEntry ? fmt(m.unallocated) : fmt(m.plannedSalary - m.plannedDebt - m.totalEMIs)}
+              {m.hasEntry ? fmt(m.unallocated) : fmt(m.netAvailable)}
             </div>
             <div className="text-[10px] text-slate-400">{m.hasEntry ? 'unallocated' : 'est. net'}</div>
           </div>

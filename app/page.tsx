@@ -17,7 +17,6 @@ export default async function Dashboard() {
   const totalDebt = DAD_TOTAL + DI_TOTAL;
   const totalPaid = months.filter(m => m.hasEntry).reduce((s, m) => s + m.actualDebtPaid, 0);
   const pct = Math.round((totalPaid / totalDebt) * 100);
-  const monthsWithEntry = months.filter(m => m.hasEntry).length;
-  const currentMonth = Math.min(monthsWithEntry + 1, MONTHS);
+  const currentMonth = months.find(m => m.monthIndex > 1 && !m.hasEntry)?.monthIndex ?? MONTHS;
   return <DashboardClient months={months} initialMonth={currentMonth} totalPaid={totalPaid} pct={pct} friends={friends as FriendDue[]} />;
 }

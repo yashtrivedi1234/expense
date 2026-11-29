@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownLeft, ChevronDown, Ch
 import MetricCard from './MetricCard';
 import MonthModal from './MonthModal';
 import FriendModal from './FriendModal';
-import { fmt, MONTHS, DAD_TOTAL, DI_TOTAL, DEBT_RATIO, EST_RENT, EST_FOOD } from '@/lib/calc';
+import { fmt, MONTHS, MONTH_NAMES, DI_TOTAL, EST_RENT, EST_FOOD, MOBILE_RECHARGE_BORROWED_FROM_DAD, MOBILE_RECHARGE_BORROW_MONTH_INDEX, ELECTRICITY_RATE_PER_UNIT, DEFERRED_RENT_ELECTRICITY_MONTH_INDEX } from '@/lib/calc';
 import type { ComputedMonth, FriendDue } from '@/lib/calc';
 
 interface Props {
@@ -17,12 +17,32 @@ interface Props {
 
 function fmtDate(d: string) {
   if (!d) return '';
-  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' });
+  const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+  const date = parts
+    ? new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12))
+    : new Date(d);
+  return date.toLocaleDateString('en-IN', {
+    day: 'numeric', month: 'short', year: '2-digit', timeZone: parts ? 'UTC' : undefined,
+  });
+}
+
+function monthIndexForDate(d: string) {
+  const parts = /^(\d{4})-(\d{2})/.exec(d);
+  // The dashboard timeline starts at Nov 2026, which is month index 1.
+  if (parts) return (Number(parts[1]) - 2026) * 12 + Number(parts[2]) - 10;
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return null;
+  return (date.getFullYear() - 2026) * 12 + date.getMonth() + 1 - 10;
 }
 
 function pct(part: number, total: number) {
   if (!total) return 0;
   return Math.round((part / total) * 100);
+}
+
+function electricityBreakdown(units: number | null, amount: number) {
+  if (units !== null) return `${units} units × ₹${ELECTRICITY_RATE_PER_UNIT} = ${fmt(amount)}`;
+  return amount > 0 ? `Units not recorded · ${fmt(amount)}` : `Enter units × ₹${ELECTRICITY_RATE_PER_UNIT}`;
 }
 
 export default function DashboardClient({ months, initialMonth, totalPaid, pct: pctProp, friends }: Props) {
@@ -31,15 +51,19 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
   const [showClearBreakdown, setShowClearBreakdown] = useState(false);
   const [friendModal, setFriendModal] = useState<{ mode: 'add' } | { mode: 'edit'; due: FriendDue } | null>(null);
   const m = months[current - 1];
-  const totalDebt = DAD_TOTAL + DI_TOTAL;
+  const totalDebt = m.dadTotal + DI_TOTAL;
 
   // Find projected clearance month (first month where both balances hit 0)
   const clearanceMonth = months.find(mo => mo.totalDebtBalance === 0);
 
-  const pendingGave = friends.filter(f => f.type === 'gave' && f.amount - f.amount_returned > 0);
-  const pendingOwe  = friends.filter(f => f.type === 'owe'  && f.amount - f.amount_returned > 0);
-  const totalOwedToMe = pendingGave.reduce((s, f) => s + f.amount - f.amount_returned, 0);
-  const totalIOwe     = pendingOwe.reduce((s, f) => s + f.amount - f.amount_returned, 0);
+  // Keep each money log entry in the calendar month of its transaction date.
+  const monthFriends = friends.filter(f =>
+    f.amount - f.amount_returned > 0 && monthIndexForDate(f.transaction_date) === current
+  );
+  const monthPendingOwe  = monthFriends.filter(f => f.type === 'owe');
+  const monthPendingGave = monthFriends.filter(f => f.type === 'gave');
+  const totalOwedToMe = monthPendingGave.reduce((s, f) => s + f.amount - f.amount_returned, 0);
+  const totalIOwe     = monthPendingOwe.reduce((s, f) => s + f.amount - f.amount_returned, 0);
 
   // Salary breakdown for selected month
   // For non-entered months use estimates so the bar and free amount are realistic
@@ -48,14 +72,19 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
   // Use totalIncome (salary + otherIncome) so bar/free amounts match netAvailable
   const salary   = m.totalIncome;
   const debtAmount = m.hasEntry ? m.actualDebtPaid : m.plannedDebt;
-  const rentAmt  = m.hasEntry ? m.rent        : EST_RENT;
+  const rentAmt  = m.hasEntry ? m.rent + m.deferredRent : EST_RENT + m.deferredRent;
   const foodAmt  = m.hasEntry ? m.food        : EST_FOOD;
   const elecAmt  = m.hasEntry ? m.electricity : 0;
+  const deferredElecAmt = m.hasEntry ? m.deferredElectricity : 0;
   const mobAmt   = m.hasEntry ? m.mobile      : 0;
   const otherAmt = m.hasEntry ? m.otherExpense : 0;
-  const emiAmt   = m.totalEMIs;
-  const expTotal = rentAmt + foodAmt + elecAmt + mobAmt + otherAmt + emiAmt;
-  const freeAmt  = Math.max(0, salary - debtAmount - expTotal);
+  const emiAmt     = m.totalEMIs;
+  const friendsOut = monthPendingOwe.reduce((s, f) => s + f.amount - f.amount_returned, 0);
+  const friendsIn  = monthPendingGave.reduce((s, f) => s + f.amount - f.amount_returned, 0);
+  // Misc is allocated from Remaining, including actual miscellaneous spending.
+  // Keep the bar and Remaining total consistent with that grouping.
+  const expTotal   = rentAmt + foodAmt + elecAmt + deferredElecAmt + mobAmt + (m.hasEntry ? 0 : otherAmt) + emiAmt;
+  const freeAmt    = m.netAvailable - friendsOut + friendsIn + (m.hasEntry ? otherAmt : 0);
 
   // Bar segments (% of salary) — must sum to 100
   const debtPct = pct(debtAmount, salary);
@@ -107,7 +136,14 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
       {/* Salary breakdown — WHERE YOUR MONEY GOES */}
       <div className="glass rounded-2xl p-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Salary Breakdown</h3>
+          <div>
+            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Salary Breakdown</h3>
+            {m.salaryMonthName && <p className="text-[10px] text-slate-400 mt-0.5">{m.salaryMonthName} salary · received 15 {m.monthName}</p>}
+            {m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX
+              ? <p className="text-[10px] text-slate-400">Dec 10: Nov 26 rent + bill. Dec 26: Jan rent + 26 Nov–26 Dec bill.</p>
+              : <p className="text-[10px] text-slate-400">Rent/food for {m.expenseMonthName}; electricity due 26 {m.monthName} with rent</p>}
+            {m.monthIndex >= MOBILE_RECHARGE_BORROW_MONTH_INDEX && <p className="text-[10px] text-slate-400">{fmt(MOBILE_RECHARGE_BORROWED_FROM_DAD)} 1-year recharge borrowed from Dad on 15 {MONTH_NAMES[MOBILE_RECHARGE_BORROW_MONTH_INDEX - 1]}</p>}
+          </div>
           <span className="text-sm font-bold text-slate-900">{fmt(salary)}</span>
         </div>
 
@@ -121,16 +157,58 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
         {/* Legend + rows */}
         <div className="space-y-1.5">
           <BreakRow dot="bg-orange-400" label="Debt → Dad + Di" amount={debtAmount} salary={salary}
-            sub={`${Math.round(DEBT_RATIO * 100)}% · Dad ${fmt(m.toDad)} / Di ${fmt(m.toDi)}`} />
+            sub={`15 ${m.monthName} · Dad ${fmt(m.toDad, true)} · Di ${fmt(m.toDi, true)}`} />
           {emiAmt > 0 && <BreakRow dot="bg-purple-400" label="Loan EMIs" amount={emiAmt} salary={salary} />}
-          <BreakRow dot="bg-blue-400" label="Rent" amount={rentAmt} salary={salary} sub={isEstimate ? 'est.' : undefined} />
-          <BreakRow dot="bg-sky-400"  label="Food" amount={foodAmt} salary={salary} sub={isEstimate ? 'est.' : undefined} />
-          {elecAmt > 0 && <BreakRow dot="bg-yellow-400" label="Electricity" amount={elecAmt} salary={salary} />}
-          {mobAmt  > 0 && <BreakRow dot="bg-pink-400"   label="Mobile"      amount={mobAmt}  salary={salary} />}
-          {otherAmt > 0 && <BreakRow dot="bg-slate-400" label="Misc"        amount={otherAmt} salary={salary} />}
-          <div className="border-t border-slate-100 pt-1.5">
-            <BreakRow dot="bg-emerald-400" label={isEstimate ? 'Free (est.)' : 'Free / Savings'} amount={freeAmt} salary={salary} bold />
-          </div>
+          <BreakRow dot="bg-blue-400" label={m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX ? 'Room Rent (December total; Dec 10 + Dec 26)' : `Room Rent (${m.expenseMonthName}; due 26 ${m.monthName})`} amount={rentAmt} salary={salary} sub={isEstimate && m.monthIndex !== DEFERRED_RENT_ELECTRICITY_MONTH_INDEX ? 'est.' : undefined} />
+          <BreakRow dot="bg-sky-400"  label={`Food (${m.expenseMonthName})`} amount={foodAmt} salary={salary} sub={isEstimate ? 'est.' : undefined} />
+          {((m.hasEntry && elecAmt > 0) || m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX) && (
+            <BreakRow dot="bg-yellow-400" label={`Electricity (${m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX ? `due 26 ${m.monthName}` : 'with rent'})`} amount={elecAmt} salary={salary}
+              sub={electricityBreakdown(m.electricityUnits, elecAmt)} />
+          )}
+          {m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX && (
+            <BreakRow dot="bg-yellow-300" label="Nov 26 electricity bill (pay Dec 10)" amount={deferredElecAmt} salary={salary}
+              sub={electricityBreakdown(m.deferredElectricityUnits, deferredElecAmt)} />
+          )}
+          {mobAmt  > 0 && <BreakRow dot="bg-pink-400"   label="Mobile recharge (cash)" amount={mobAmt} salary={salary} />}
+          {monthPendingGave.map(f => (
+            <BreakRow key={f.id} dot="bg-blue-300" label={`${f.name} owes me`} amount={f.amount - f.amount_returned} salary={salary} />
+          ))}
+          {monthPendingOwe.map(f => (
+            <BreakRow key={f.id} dot="bg-red-400" label={`I owe ${f.name}`} amount={f.amount - f.amount_returned} salary={salary} />
+          ))}
+          {/* Misc, EF, and savings are grouped inside Remaining */}
+          {(() => {
+            const after = freeAmt;
+            if (m.hasEntry) {
+              return (
+                <div className="mt-2 rounded-xl bg-slate-50 p-3 space-y-1.5">
+                  <BreakRow dot="bg-emerald-400" label="Remaining" amount={after} salary={salary} bold />
+                  {(otherAmt > 0 || m.actualEF > 0 || m.actualSavings > 0) && (
+                    <div className="ml-1 border-l border-slate-200 pl-3 space-y-1.5">
+                      {otherAmt        > 0 && <BreakRow dot="bg-amber-400"    label="Misc"    amount={otherAmt}        salary={salary} />}
+                      {m.actualEF      > 0 && <BreakRow dot="bg-blue-400"     label="EF"      amount={m.actualEF}       salary={salary} />}
+                      {m.actualSavings > 0 && <BreakRow dot="bg-emerald-400"  label="Savings" amount={m.actualSavings}  salary={salary} />}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            const adjMisc    = after > 0 ? Math.floor(after * 0.40) : 0;
+            const adjEF      = after > 0 ? Math.floor(after * 0.30) : 0;
+            const adjSavings = after > 0 ? after - adjMisc - adjEF  : 0;
+            return (
+              <div className="mt-2 rounded-xl bg-slate-50 p-3 space-y-1.5">
+                <BreakRow dot="bg-emerald-400" label="Remaining" amount={after} salary={salary} bold />
+                {(adjMisc > 0 || adjEF > 0 || adjSavings > 0) && (
+                  <div className="ml-1 border-l border-slate-200 pl-3 space-y-1.5">
+                    <BreakRow dot="bg-amber-400"   label="Misc"    amount={adjMisc}    salary={salary} />
+                    <BreakRow dot="bg-blue-400"    label="EF"      amount={adjEF}      salary={salary} />
+                    <BreakRow dot="bg-emerald-400" label="Savings"    amount={adjSavings} salary={salary} />
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -154,7 +232,9 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
             <div className="text-xs text-slate-400 mt-0.5">
               {m.dadBalance === 0 ? '✓ Cleared!' : `Pay ${fmt(m.toDad)}/mo`}
             </div>
-            <div className="text-[10px] text-slate-500 mt-1">of {fmt(DAD_TOTAL)} total</div>
+            <div className="text-[10px] text-slate-500 mt-1">
+              of {fmt(m.dadTotal)} total{m.monthIndex >= MOBILE_RECHARGE_BORROW_MONTH_INDEX ? `, includes ${fmt(MOBILE_RECHARGE_BORROWED_FROM_DAD)} recharge` : ''}
+            </div>
           </div>
           <div className="glass rounded-2xl p-3.5">
             <div className="text-[10px] text-slate-500 uppercase tracking-widest font-semibold">Di</div>
@@ -213,8 +293,9 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
 
       {/* Financial Plan — where every rupee goes */}
       {(() => {
-        const afterRec  = m.netAvailable;
-        const hasBuffer = m.suggestedMisc > 0 || m.suggestedEF > 0 || m.suggestedSavings > 0;
+        const afterRec   = m.netAvailable - friendsOut + friendsIn;
+        const remaining = afterRec + (m.hasEntry ? otherAmt : 0);
+        const hasBuffer  = m.suggestedMisc > 0 || m.suggestedEF > 0 || m.suggestedSavings > 0;
         return (
           <div className="glass rounded-2xl p-4">
             <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-3">
@@ -227,37 +308,43 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
                 </span>
                 <span className="text-sm font-bold text-slate-900">{fmt(m.totalIncome)}</span>
               </div>
-              <PlanRow label="Debt → Dad + Di" amount={debtAmount} color="text-orange-600" />
-              <PlanRow label={isEstimate ? 'Rent (est.)' : 'Rent'} amount={rentAmt} color="text-blue-600" />
-              <PlanRow label={isEstimate ? 'Food (est.)' : 'Food'} amount={foodAmt} color="text-blue-600" />
+              <PlanRow label={`Debt → Dad + Di (15 ${m.monthName})`} amount={debtAmount} color="text-orange-600" />
+              <PlanRow label={m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX ? 'Room Rent (December total; Dec 10 + Dec 26)' : `Room Rent (${m.expenseMonthName}, due 26 ${m.monthName}${isEstimate ? ', est.' : ''})`} amount={rentAmt} color="text-blue-600" />
+              <PlanRow label={`Food (${m.expenseMonthName}${isEstimate ? ', est.' : ''})`} amount={foodAmt} color="text-blue-600" />
               {emiAmt > 0 && <PlanRow label="Loan EMIs" amount={emiAmt} color="text-purple-600" />}
-              {m.hasEntry && elecAmt > 0 && <PlanRow label="Electricity" amount={elecAmt} color="text-yellow-600" />}
-              {m.hasEntry && mobAmt  > 0 && <PlanRow label="Mobile"      amount={mobAmt}  color="text-pink-600" />}
-              {m.hasEntry && otherAmt > 0 && <PlanRow label="Miscellaneous" amount={otherAmt} color="text-slate-500" />}
-              <div className="flex justify-between items-center pt-2 border-t border-slate-100">
-                <span className="text-sm font-semibold text-slate-700">Remaining</span>
-                <span className={`text-sm font-bold ${afterRec >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                  {fmt(afterRec)}
-                </span>
+              {((m.hasEntry && elecAmt > 0) || m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX) && <PlanRow label={`Electricity due 26 ${m.monthName}`} amount={elecAmt} color="text-yellow-600" sub={electricityBreakdown(m.electricityUnits, elecAmt)} />}
+              {m.monthIndex === DEFERRED_RENT_ELECTRICITY_MONTH_INDEX && <PlanRow label="Nov 26 electricity bill (paid Dec 10)" amount={deferredElecAmt} color="text-yellow-500" sub={electricityBreakdown(m.deferredElectricityUnits, deferredElecAmt)} />}
+              {m.hasEntry && mobAmt  > 0 && <PlanRow label="Mobile recharge (cash)" amount={mobAmt} color="text-pink-600" />}
+              {/* Friends dues as deductions/income — before Remaining */}
+              {monthPendingGave.map(f => (
+                <PlanRow key={f.id} label={`${f.name} owes me`} amount={f.amount - f.amount_returned} color="text-blue-600" positive />
+              ))}
+              {monthPendingOwe.map(f => (
+                <PlanRow key={f.id} label={`I owe ${f.name}`} amount={f.amount - f.amount_returned} color="text-red-600" />
+              ))}
+              <div className="mt-2 rounded-xl bg-slate-50 p-3 space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-semibold text-slate-700">Remaining</span>
+                  <span className={`text-sm font-bold ${remaining >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                    {fmt(remaining)}
+                  </span>
+                </div>
+                {m.hasEntry ? (
+                  (otherAmt > 0 || m.actualEF > 0 || m.actualSavings > 0) && (
+                    <div className="ml-1 border-l border-slate-200 pl-3 space-y-1.5">
+                      {otherAmt       > 0 && <PlanRow label="Misc"    amount={otherAmt}       color="text-amber-600" />}
+                      {m.actualEF     > 0 && <PlanRow label="EF"      amount={m.actualEF}      color="text-blue-600" />}
+                      {m.actualSavings > 0 && <PlanRow label="Savings" amount={m.actualSavings} color="text-emerald-600" />}
+                    </div>
+                  )
+                ) : hasBuffer && (
+                  <div className="ml-1 border-l border-slate-200 pl-3 space-y-1.5">
+                    <PlanRow label="Misc"    amount={m.suggestedMisc}     color="text-amber-600" />
+                    <PlanRow label="EF"      amount={m.suggestedEF}      color="text-blue-600" />
+                    <PlanRow label="Savings"    amount={m.suggestedSavings} color="text-emerald-600" />
+                  </div>
+                )}
               </div>
-              {m.hasEntry ? (
-                /* Entered month: show actual allocation */
-                (m.actualEF > 0 || m.actualSavings > 0) && (
-                  <>
-                    <div className="pt-1 border-t border-slate-100 text-[10px] text-slate-400 uppercase tracking-widest">Actual allocation</div>
-                    {m.actualEF      > 0 && <PlanRow label="Emergency Fund" amount={m.actualEF}      color="text-blue-600"    indent />}
-                    {m.actualSavings > 0 && <PlanRow label="Savings"        amount={m.actualSavings} color="text-emerald-600" indent />}
-                  </>
-                )
-              ) : hasBuffer && (
-                /* Projected month: show suggested allocation */
-                <>
-                  <div className="pt-1 border-t border-slate-100 text-[10px] text-slate-400 uppercase tracking-widest">Suggested allocation</div>
-                  <PlanRow label="Miscellaneous (40%)" amount={m.suggestedMisc}     color="text-amber-600"   indent />
-                  <PlanRow label="Emergency Fund (30%)" amount={m.suggestedEF}      color="text-blue-600"    indent />
-                  <PlanRow label="Savings (30%)"        amount={m.suggestedSavings} color="text-emerald-600" indent />
-                </>
-              )}
             </div>
           </div>
         );
@@ -265,7 +352,9 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
 
       {/* Projected wealth at debt clearance */}
       {clearanceMonth && (() => {
-        const upTo = clearanceMonth.monthIndex;
+        // slice up to but NOT including the clearance month itself
+        // (clearance month has 0 debt so inflated suggestions skew totals)
+        const upTo = clearanceMonth.monthIndex - 1;
         const monthsUpTo = months.slice(0, upTo);
         const totalMisc    = monthsUpTo.reduce((s, mo) => s + (mo.hasEntry ? mo.otherExpense  : mo.suggestedMisc),    0);
         const totalEF      = monthsUpTo.reduce((s, mo) => s + (mo.hasEntry ? mo.actualEF      : mo.suggestedEF),      0);
@@ -288,7 +377,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
                 <div className="text-sm font-bold text-amber-700">{fmt(totalMisc)}</div>
               </div>
               <div className="bg-blue-50 rounded-xl p-3 text-center">
-                <div className="text-[10px] text-blue-500 uppercase tracking-widest font-semibold mb-1">Emerg. Fund</div>
+                <div className="text-[10px] text-blue-500 uppercase tracking-widest font-semibold mb-1">EF</div>
                 <div className="text-sm font-bold text-blue-700">{fmt(totalEF)}</div>
               </div>
               <div className="bg-emerald-50 rounded-xl p-3 text-center">
@@ -340,7 +429,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
 
       {/* Friend money summary */}
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Money Log</h2>
+        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-widest">Money Log · {m.monthName}</h2>
         <button
           onClick={() => setFriendModal({ mode: 'add' })}
           className="text-xs font-bold text-blue-600 glass px-3 py-1.5 rounded-xl">
@@ -355,7 +444,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
                 <ArrowUpRight size={11} className="text-blue-500" /> They Owe Me
               </div>
               <div className="text-base font-bold text-blue-600 mt-0.5">{fmt(totalOwedToMe)}</div>
-              <div className="text-xs text-slate-400">{pendingGave.length} pending</div>
+              <div className="text-xs text-slate-400">{monthPendingGave.length} pending</div>
             </div>
           )}
           {totalIOwe > 0 && (
@@ -364,17 +453,17 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
                 <ArrowDownLeft size={11} className="text-red-500" /> I Owe
               </div>
               <div className="text-base font-bold text-red-600 mt-0.5">{fmt(totalIOwe)}</div>
-              <div className="text-xs text-slate-400">{pendingOwe.length} pending</div>
+              <div className="text-xs text-slate-400">{monthPendingOwe.length} pending</div>
             </div>
           )}
         </div>
       )}
 
       {/* Friend transaction log */}
-      {friends.filter(f => f.amount - f.amount_returned > 0).length > 0 && (
+      {monthFriends.length > 0 ? (
         <div className="glass rounded-2xl p-4">
           <div className="space-y-1">
-            {friends.filter(f => f.amount - f.amount_returned > 0).map(f => {
+            {monthFriends.map(f => {
               const pending = f.amount - f.amount_returned;
               const isGave = f.type === 'gave';
               return (
@@ -406,7 +495,7 @@ export default function DashboardClient({ months, initialMonth, totalPaid, pct: 
             })}
           </div>
         </div>
-      )}
+      ) : <p className="text-xs text-slate-400 text-center py-2">No money log entries for {m.monthName}.</p>}
 
       <div className="h-2" />
 
@@ -456,11 +545,14 @@ function Row({ label, value, color }: { label: string; value: string; color: str
   );
 }
 
-function PlanRow({ label, amount, color, indent }: { label: string; amount: number; color: string; indent?: boolean }) {
+function PlanRow({ label, amount, color, indent, positive, sub }: { label: string; amount: number; color: string; indent?: boolean; positive?: boolean; sub?: string }) {
   return (
     <div className={`flex justify-between items-center ${indent ? 'pl-3' : ''}`}>
-      <span className={`text-sm ${indent ? 'text-slate-500' : 'text-slate-600'}`}>{label}</span>
-      <span className={`text-sm font-semibold ${color}`}>- {fmt(amount)}</span>
+      <div>
+        <span className={`text-sm ${indent ? 'text-slate-500' : 'text-slate-600'}`}>{label}</span>
+        {sub && <div className="text-[10px] text-slate-400">{sub}</div>}
+      </div>
+      <span className={`text-sm font-semibold ${color}`}>{positive ? '+' : '-'} {fmt(amount)}</span>
     </div>
   );
 }
